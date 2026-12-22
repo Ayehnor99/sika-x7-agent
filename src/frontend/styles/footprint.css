@@ -1,7 +1,0 @@
-.fl-ctrl #fpLiveBtn {
-  width: auto; min-width: 58px; padding: 0 10px; border-radius: 999px;
-  font: 800 9.5px var(--sans); letter-spacing: .03em;
-  color: var(--up); display: none; justify-content: center;
-}
-.fl-ctrl #fpLiveBtn.paused { color: var(--gold); }
-@media (max-width: 680px) { .fl-ctrl #fpLiveBtn { min-width: 52px; padding: 0 8px; font-size: 9px; } }

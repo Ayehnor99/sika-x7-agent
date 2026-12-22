@@ -102,7 +102,7 @@ Backend API Server (Python / FastAPI, src/sika_x7_agent/api/app.py)
 
 Frontend source lives in `src/frontend/` (`js/`, `styles/`, `fonts/`) and is bundled with esbuild into `src/sika_x7_agent/api/static/built/` (`/assets/app.js`, `/assets/app.css`, `/assets/fonts/*`).
 
-> **Note:** The legacy `SNIPER v7 · 4H` engine is archived behind a default-false flag (`SIKA_LEGACY_SNIPER_V7=false`).
+> **Note:** The legacy `SNIPER v7 · 4H` / radar engine and its dead UI hooks were removed in Phase 1A.
 
 ---
 
@@ -200,7 +200,7 @@ All `/api/*` endpoints accept `X-API-Key` when configured.
 Active engineering milestones tracked in [`docs/SIKA_X7_NEXT_GUIDE.md`](./docs/SIKA_X7_NEXT_GUIDE.md) and [`docs/HARDENING_STATUS.md`](./docs/HARDENING_STATUS.md):
 
 - [x] **Phase 0:** Partial footprint bar backfill/labeling, strict `—` for missing OHLC delta fields, structured `{code, message}` error sanitization & key redaction, calendar-aware time axis + UTC/Local toggle, liquidation gutter, rolling 5s trade flow rate.
-- [ ] **Phase 1A:** Consolidate stacked `<style>` blocks into `@layer tokens, base, layout, components, themes` and remove dead code (deferred; Phase 1B completed directly).
+- [x] **Phase 1A:** Consolidated the 24 CSS modules into `@layer tokens, base, layout, components, themes` (canonical tokens/themes, no unlayered rules), removed dead Sniper/radar/Benjamin code, and reduced `!important` from 60 to 9 (reduced-motion safety + mobile TA flyout inline override only).
 - [x] **Phase 1B:** Split frontend JS/CSS into ES/CSS modules under `src/frontend/`, esbuild bundle step (`scripts/build_frontend.mjs`), self-hosted tabular Inter + Playfair Display WOFF2, strict CSP with hashed pre-paint script.
 - [ ] **Phase 2:** CSS Grid app shell with unified resizable Right Dock (`Copilot | Videos | Music | Markets | Book | Tape`) and deck compression.
 - [ ] **Phase 3:** Full `#0b0b0b` obsidian token ladder, scheme-aware SMC zones & high-contrast footprint cells, uniform chat/overlay surfaces, matte WebGL flag shader (`uExposure`), structured brief cards, single audio arbitration bus.

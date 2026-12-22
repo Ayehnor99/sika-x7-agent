@@ -18,7 +18,11 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [x] Phase 0 gate: `withAlpha()` canvas helper, backend/frontend error-code parity, JS unit tests
 
 ## Phase 1A — CSS layer consolidation & dead code removal
-- [ ] Pending (owner directed Phase 1B directly; CSS was split into source modules in original cascade order, full layer consolidation/dead-code removal still pending)
+- [x] CSS consolidated into `src/frontend/styles/` 5-layer architecture (`tokens`, `base`, `layout`, `components`, `themes` + `index.css`); built `app.css` starts with `@layer tokens, base, layout, components, themes;` and has zero unlayered top-level rules
+- [x] Canonical token layer (59 tokens: base `:root` + `themes` overrides for light / schemes / comfort) with responsive `--gutter` preserved
+- [x] Dead selector removal: `.radar-bar*`, `.regime-pill`, `.r-meta/.r-bench/.r-tabs/.r-tab/.r-cnt/.r-err/.r-warn/.r-cards/.r-card`, `.rc-*`, `.r-table*`, `#snpToast`, `.st-*` (162 dead selector occurrences removed)
+- [x] Dead JS/HTML removed: `SIKA_LEGACY_SNIPER_V7`, `renderSmcLayerChips`, `renderSmcUI`, `zoneBox`, `drawSmcLayer`, `evalBenjamin`, `#legacySniperV7`; `tests/test_benjamin.py` reduced to the two UI regression tests (7 engine-specific evalBenjamin tests removed with the dead engine)
+- [x] `!important` reduced from 60 to 9 (only prefers-reduced-motion safety rules + mobile `.ta-flyout` left/right/top that must beat desktop inline JS positioning); verified `.ben-bar` and `html.app-scrollable` conflicts no longer need `!important`
 
 ## Phase 1B — Module split, self-hosted fonts, strict CSP
 - [x] Frontend JS split into ES modules under `src/frontend/js/` (`tokens`, `strings`, `errors`, `chart`, `footprint`, `ta`, `icons`, `chat`, `risk`, `media`, `ui`, plus `app` orchestrator)
@@ -40,10 +44,14 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [ ] Pending
 
 ## Phase 6 — Backend hardening & contract reliability
-- [ ] Pending
+- [ ] Partially complete on `main` (pre-existing post-audit hardening):
+  - [x] Structured error handlers + log redaction, CSP/security headers, X-API-Key constant-time auth, admin/trade key tiers, rate limits, request body limits, whitelisted read-only market client, SSRF-safe fetch paths, `/health`
+  - [ ] `/healthz` + `/readyz`, `X-Request-ID` correlation headers, OpenAPI contract export/parity tests, full upstream timeout/circuit-breaker audit
 
 ## Phase 7 — GitHub open-source contribution standards
-- [ ] Pending (LICENSE choice needs owner decision)
+- [ ] Mostly complete on `main`:
+  - [x] `README.md`, MIT `LICENSE` (Copyright 2026 Ayehnor99), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.env.example`, `.gitignore`, Dependabot, CodeQL, CI (`test-and-scan`: pytest/bandit/pip-audit; `secret-scan`: Gitleaks), green security run `51086331980`, branch protection on `main` requiring PRs + `test-and-scan` + `secret-scan`
+  - [ ] `.github/PULL_REQUEST_TEMPLATE.md`, issue templates (`bug_report.yml`, `feature_request.yml`, `config.yml`), `CHANGELOG.md`, `.editorconfig`, `package-lock.json`, Playwright/axe/canvas-contrast/vendor-string CI job
 
 ---
 
@@ -197,5 +205,21 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
 - tests updated for modular source + new `tests/ui_source.py`, `tests/test_phase1b_assets.py`, `tests-js/modules.test.mjs`
 - `docs/HARDENING_STATUS.md`, `.gitignore`
 
+## Phase 1A implementation notes & evidence
+
+- Files: `src/frontend/styles/` now contains only `tokens.css`, `base.css`, `layout.css`, `components.css`, `themes.css`, `index.css` (old 23 module files removed).
+- Token canonicalization: 57 custom properties resolved per theme/scheme/comfort state; verified across all 12 `theme × scheme × comfort` combinations with zero computed-token diffs vs pre-edit baseline.
+- Cascade preservation: non-token rules stay together in `components` in original order (moving higher-specificity early rules to earlier layers would let later lower-specificity rules win because layers beat specificity); `layout` holds the chat panel layout module, `base` holds foundational resets.
+- Dead-code grep across `src/`, `tests/`, `tests-js/`, `scripts/` and HTML preceded removal.
+- Build output: `src/sika_x7_agent/api/static/built/app.css` starts with `@layer tokens, base, layout, components, themes;`; top-level blocks are only the five `@layer` blocks (no unlayered rules).
+- `!important` count: 60 pre-edit → **9** post-edit.
+- Verification:
+  - `uv run pytest -o addopts='' -q --disable-warnings` → 320 passed (2 UI-only tests remain in test_benjamin; 7 engine tests removed with dead evalBenjamin code)
+  - `node --test tests-js/*.test.mjs` → 8 passed
+  - `gitleaks detect --source . --config .gitleaks.toml` → no leaks
+  - built CSS: `@layer` header ✅; dead selector regex = 0 matches; JS dead-symbol grep = 0 matches in source & built bundle
+  - CSP: pre-paint script SHA-256 hash matches header; browser smoke zero console/CSP errors (see final PR evidence)
+  - visual: computed styles (65 selectors × dark/light + all 12 token states) zero diffs vs baseline; fresh screenshots after refactor captured for comparison (live market/tape values differ as expected; layout/metrics verified)
+
 ## Next gate
-**STOP for owner approval before Phase 2.** Phase 1A layer consolidation/dead-code removal remains available if you want it before Phase 2.
+**STOP for owner approval before Phase 2.**

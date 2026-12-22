@@ -64,10 +64,7 @@ const DEFAULT_STATE = {
   volEma: 20, macdCfg: [12, 26, 9], bw: 8.5
 };
 
-// Legacy SNIPER v7 · 4H (live_radar.py) is archived behind a default-false flag.
-const SIKA_LEGACY_SNIPER_V7 = false;
 const S = Object.assign({}, DEFAULT_STATE, store.get());
-// SNIPER-V7 engine archived: entry signals are disabled; the empty Benjamin card stays visible beneath SMC.
 S.sniper = false;
 S.benjamin = true;
 // The SMC card now carries the timeframe strip and chart indicator controls, so keep it open on load.
@@ -441,10 +438,10 @@ $('#fpLiveBtn') && ($('#fpLiveBtn').onclick = () => resumeFpFollow());
 function resetView() { V.yman = false; V.off = 8; S.bw = 8.5; V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0; if (S.fp) applyResponsiveFpDefaults(); save(); render(); }
 
 $('#sym').onchange = e => { let s = e.target.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!s) return; if (!/(USDT|USDC|BUSD)$/.test(s)) s += 'USDT'; switchSymbol(s); e.target.blur(); };
-function switchSymbol(s) { S.sym = s; $('#sym').value = s; SMC_CACHE.k = ''; SMC_UI_KEY = ''; save(); load(); renderMovers(); updateChatCtx(); if (innerWidth <= 1099) setDrawer(false); }
+function switchSymbol(s) { S.sym = s; $('#sym').value = s; SMC_CACHE.k = ''; save(); load(); renderMovers(); updateChatCtx(); if (innerWidth <= 1099) setDrawer(false); }
 function jumpToChart(sym, tf) {
   const targetTf = tf && IV[tf] ? tf : S.tf, changed = (sym && sym !== S.sym) || (targetTf !== S.tf);
-  if (sym) S.sym = sym; S.tf = targetTf; $('#sym').value = S.sym; markTf(); SMC_CACHE.k = ''; SMC_UI_KEY = ''; save(); renderMovers();
+  if (sym) S.sym = sym; S.tf = targetTf; $('#sym').value = S.sym; markTf(); SMC_CACHE.k = ''; save(); renderMovers();
   if (innerWidth <= 1099) setDrawer(false);
   updateChatCtx();
   if (changed || !loadOk) load(); else render();
@@ -1073,7 +1070,7 @@ $('#smcSwLen').value = S.smcCfg.sw; $('#smcItLen').value = S.smcCfg.it; $('#smcE
 function updateSmcCfg() {
   const sw = clamp(parseInt($('#smcSwLen').value, 10) || 50, 15, 150), it = clamp(parseInt($('#smcItLen').value, 10) || 5, 2, 25), eq = clamp(parseInt($('#smcEqLen').value, 10) || 3, 2, 15);
   $('#smcSwLen').value = sw; $('#smcItLen').value = it; $('#smcEqLen').value = eq;
-  if (S.smcCfg.sw !== sw || S.smcCfg.it !== it || S.smcCfg.eq !== eq) { S.smcCfg = { sw, it, eq }; SMC_CACHE.k = ''; SMC_UI_KEY = ''; save(); render(); }
+  if (S.smcCfg.sw !== sw || S.smcCfg.it !== it || S.smcCfg.eq !== eq) { S.smcCfg = { sw, it, eq }; SMC_CACHE.k = ''; save(); render(); }
 }
 $('#smcSwLen').onchange = updateSmcCfg; $('#smcItLen').onchange = updateSmcCfg; $('#smcEqLen').onchange = updateSmcCfg;
 
@@ -1131,7 +1128,7 @@ async function load() {
     if (cc && cc.length > 30) {
       candles = cc.map(a => ({ t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], v: a[5], qv: a[6], tbv: a[7] }));
       klinesMap = new Map(candles.map(c => [c.t, c])); rebuildCandles(); rebuildFpBars();
-      tick = { last: candles[candles.length - 1].c, pct: 0 }; V.off = 8; V.yman = false; prevLast = null; IC.k = ''; SMC_CACHE.k = ''; SMC_UI_KEY = '';
+      tick = { last: candles[candles.length - 1].c, pct: 0 }; V.off = 8; V.yman = false; prevLast = null; IC.k = ''; SMC_CACHE.k = '';
       if (S.fp) applyResponsiveFpDefaults(); else { V.fpFollow = true; V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0; V.fpLastBarT = 0; V.fpUserAt = 0; }
       STALE = true; loadOk = true; document.documentElement.classList.add('is-stale'); paint();
     } }
@@ -1144,7 +1141,7 @@ async function load() {
     candles = k.map(mapK);
     klinesMap = new Map(candles.map(c => [c.t, c])); rebuildCandles(); rebuildFpBars();
     tick = { last: +t.lastPrice, pct: +t.priceChangePercent, hi: +t.highPrice, lo: +t.lowPrice, qv: +t.quoteVolume, mark: +p.markPrice, fr: +p.lastFundingRate, nft: +p.nextFundingTime, oi: o.openInterest != null ? +o.openInterest : null };
-    V.off = 8; V.yman = false; prevLast = null; IC.k = ''; SMC_CACHE.k = ''; SMC_UI_KEY = ''; loadOk = true; STALE = false; RT_D = 0; document.documentElement.classList.remove('is-stale'); setEmpty(''); setTimeout(cachePut, 0);
+    V.off = 8; V.yman = false; prevLast = null; IC.k = ''; SMC_CACHE.k = ''; loadOk = true; STALE = false; RT_D = 0; document.documentElement.classList.remove('is-stale'); setEmpty(''); setTimeout(cachePut, 0);
     if (S.fp) applyResponsiveFpDefaults(); else { V.fpFollow = true; V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0; V.fpLastBarT = 0; V.fpUserAt = 0; }
     paint(); connect(g); connectDepth(g); loadSpec(g); syncIndicatorMemory(g); sendDemand();
     if (TA) TA.onChartSnapshot(S.sym, S.tf);
@@ -1265,8 +1262,7 @@ function paint() {
 
 // ---------------- SMC Engine Inspector ----------------
 const SMC_LAYER_META = [['sw','Swing BOS'],['it','Internal'],['ob','Order Blocks'],['fvg','FVGs'],['eq','EQH/EQL'],['hl','Strong/Weak'],['pd','Prem/Disc']];
-let SMC_CACHE = { k: '', ctx: null }, SMC_UI_KEY = '', smcDetailOpen = false;
-function renderSmcLayerChips() { const el = $('#smcLayers'); if (el) el.innerHTML = SMC_LAYER_META.map(([k, lbl]) => `<button class="smc-lbtn ${S.smcLayers[k] ? 'on' : ''}" data-layer="${k}">${esc(lbl)}</button>`).join('') + `<span class="smc-pill" style="margin-left:auto">Sw${S.smcCfg.sw}/In${S.smcCfg.it}</span>`; }
+let SMC_CACHE = { k: '', ctx: null }, smcDetailOpen = false;
 // SMC layer/detail controls are wired by the v1.5 renderer below.
 function smcData() {
   if (!candles.length || !loadOk) return null;
@@ -1274,42 +1270,6 @@ function smcData() {
   if (SMC_CACHE.k !== k) SMC_CACHE = { k, ctx: buildSmcContext(candles, S.smcCfg) };
   return SMC_CACHE.ctx;
 }
-function renderSmcUI(smc) {
-  if (!S.smc || !smc || !candles.length) return;
-  const px = candles[candles.length - 1].c, sw = smc.sw.latest, it = smc.it.latest, fvgs = smc.fvg.latest, eq = smc.eq.latest;
-  const swTxt = sw.trend === 1 ? 'SWING ▲ BULL' : sw.trend === -1 ? 'SWING ▼ BEAR' : 'SWING · FLAT';
-  const itTxt = it.trend === 1 ? 'INT ▲ BULL' : it.trend === -1 ? 'INT ▼ BEAR' : 'INT · FLAT';
-  let zoneTxt = 'ZONE · RANGE', zoneCls = 'smc-pill';
-  if (sw.top != null && sw.bot != null && sw.top > sw.bot) {
-    const zp = clamp((px - sw.bot) / (sw.top - sw.bot) * 100, 0, 100);
-    if (zp < 45) { zoneTxt = `DISCOUNT ${zp.toFixed(0)}%`; zoneCls = 'smc-pill bull'; }
-    else if (zp > 55) { zoneTxt = `PREMIUM ${zp.toFixed(0)}%`; zoneCls = 'smc-pill bear'; }
-    else { zoneTxt = `EQ ${zp.toFixed(0)}%`; zoneCls = 'smc-pill gold'; }
-  }
-  const totalObs = it.obs.length + sw.obs.length, cntTxt = `OB ${totalObs} · FVG ${fvgs.length} · LIQ ${eq.pools.length}`;
-  const hitOb = [...it.obs].reverse().find(o => px >= o.lo && px <= o.hi) || [...sw.obs].reverse().find(o => px >= o.lo && px <= o.hi);
-  const hitFvg = [...fvgs].reverse().find(f => px >= f.bot && px <= f.top);
-  const allEvs = [...smc.it.events, ...smc.sw.events].sort((a, b) => a.x1 - b.x1), lastEv = allEvs.length ? allEvs[allEvs.length - 1] : null;
-  const lastEvStr = lastEv ? `${lastEv.dir === 1 ? '▲' : '▼'} ${lastEv.kind} @ ${fp(lastEv.level)}` : 'None yet';
-  let reaction = hitOb && hitFvg ? `Confluence: Inside ${hitOb.dir === 1 ? 'Bull' : 'Bear'} OB + FVG` : hitOb ? `Tapping ${hitOb.dir === 1 ? 'Bull' : 'Bear'} OB` : hitFvg ? `Filling ${hitFvg.dir === 1 ? 'Bull' : 'Bear'} FVG` : eq.sweptDir === 1 ? 'Swept EQL & reclaimed' : eq.sweptDir === -1 ? 'Swept EQH & rejected' : 'Scanning nearest OB / FVG / Pool.';
-  const diagHtml = `<b>Last Break:</b> ${esc(lastEvStr)} · ${esc(reaction)}`;
-  let detailHtml = '';
-  if (smcDetailOpen) {
-    const fmtOb = o => `<div class="${o.dir === 1 ? 'up' : 'dn'}">${o.dir === 1 ? '▲ Bull' : '▼ Bear'} ${o.lbl || 'OB'}: ${fp(o.lo)} – ${fp(o.hi)}</div>`;
-    const obRows = [...sw.obs.slice(-2).map(o => ({ ...o, lbl: 'SW OB' })), ...it.obs.slice(-4).map(o => ({ ...o, lbl: 'OB' }))].reverse().map(fmtOb).join('') || '<div class="mut">No open OBs</div>';
-    const fvgRows = fvgs.slice(-4).reverse().map(f => `<div style="color:${f.dir === 1 ? C.up : C.smc}">${f.dir === 1 ? '▲ Bull' : '▼ Bear'} FVG: ${fp(f.bot)} – ${fp(f.top)}</div>`).join('') || '<div class="mut">No open FVGs</div>';
-    const eqRows = eq.pools.slice(-4).reverse().map(p => `<div class="${p.dir === 1 ? 'up' : 'dn'}">${p.kind} Pool @ ${fp(p.level)}</div>`).join('') || '<div class="mut">No active pools</div>';
-    const rngHtml = (sw.top != null && sw.bot != null) ? `<div>High: <b class="dn">${fp(sw.top)}</b></div><div>EQ 50%: <b>${fp((sw.top + sw.bot) / 2)}</b></div><div>Low: <b class="up">${fp(sw.bot)}</b></div>` : '<div class="mut">Building swing range...</div>';
-    detailHtml = `<div class="smc-col"><h5>Swing Range (${zoneTxt})</h5>${rngHtml}</div><div class="smc-col"><h5>Order Blocks (${totalObs})</h5>${obRows}</div><div class="smc-col"><h5>Fair Value Gaps (${fvgs.length})</h5>${fvgRows}</div><div class="smc-col"><h5>Liquidity Pools (${eq.pools.length})</h5>${eqRows}</div>`;
-  }
-  const uiKey = [swTxt, itTxt, zoneTxt, cntTxt, diagHtml, smcDetailOpen, detailHtml].join('|');
-  if (uiKey === SMC_UI_KEY) return; SMC_UI_KEY = uiKey;
-  $('#smcSwPill').textContent = swTxt; $('#smcSwPill').className = 'smc-pill ' + (sw.trend === 1 ? 'bull' : sw.trend === -1 ? 'bear' : '');
-  $('#smcItPill').textContent = itTxt; $('#smcItPill').className = 'smc-pill ' + (it.trend === 1 ? 'bull' : it.trend === -1 ? 'bear' : '');
-  $('#smcZonePill').textContent = zoneTxt; $('#smcZonePill').className = zoneCls;
-  $('#smcCntPill').textContent = cntTxt; $('#smcDiag').innerHTML = diagHtml; $('#smcDetail').innerHTML = detailHtml;
-}
-
 // Neumorphic shaded zone: gradient fade (strong at origin -> faint to the right), glow, rounded, solid left edge
 function inkOn(col) { // NEW 5: pick readable ink for a coloured tag
   const m = /^#([0-9a-f]{6})$/i.exec(String(col).trim()); if (!m) return '#fff';
@@ -1317,65 +1277,6 @@ function inkOn(col) { // NEW 5: pick readable ink for a coloured tag
   const L = .2126 * lin(n >> 16) + .7152 * lin((n >> 8) & 255) + .0722 * lin(n & 255);
   return (L + .05) / .053 > 1.05 / (L + .05) ? '#0b0d10' : '#fff';
 }
-function zoneBox(x0, y0, w, h, rgb, a0, a1, edge, glow) {
-  if (S.theme !== 'light') { a0 *= .72; a1 *= .7; glow *= .45; } // NEW 5: calmer zones on dark
-  const gr = ctx.createLinearGradient(x0, 0, x0 + w, 0);
-  gr.addColorStop(0, `rgba(${rgb},${a0})`); gr.addColorStop(1, `rgba(${rgb},${a1})`);
-  ctx.save(); ctx.shadowColor = `rgba(${rgb},${glow})`; ctx.shadowBlur = 12; ctx.fillStyle = gr; rrect(x0, y0, w, h, 4); ctx.fill(); ctx.restore();
-  ctx.fillStyle = `rgba(${rgb},${edge})`; ctx.fillRect(x0, y0 + 1, 2.5, Math.max(1, h - 2));
-  ctx.strokeStyle = `rgba(${rgb},${edge * .45})`; ctx.lineWidth = .8; rrect(x0 + .5, y0 + .5, Math.max(1, w - 1), Math.max(1, h - 1), 4); ctx.stroke();
-}
-function drawSmcLayer(g, smc) {
-  if (!smc || !candles.length) return;
-  const { X, Y, i0, i1, L, T, pr, pB } = g, bw = S.bw, sw = smc.sw.latest, it = smc.it.latest, fvgs = smc.fvg.latest, eqPools = smc.eq.history, LSET = S.smcLayers;
-  ctx.save();
-  if (LSET.pd && sw.top != null && sw.bot != null && sw.top > sw.bot) {
-    const sTop = sw.top, sBot = sw.bot, mid = (sTop + sBot) / 2, xStart = clamp(X(Math.min(sw.topI, sw.botI)), L, pr - 30);
-    const yTop = Y(sTop), yBot = Y(sBot), yMid = Y(mid), yPremLo = Y(sTop - (sTop - sBot) * 0.25), yDiscHi = Y(sBot + (sTop - sBot) * 0.25);
-    { const gp = ctx.createLinearGradient(0, yTop, 0, yPremLo); gp.addColorStop(0, `rgba(239,68,68,${S.theme === 'light' ? .2 : .12})`); gp.addColorStop(1, 'rgba(239,68,68,0)'); ctx.fillStyle = gp; ctx.fillRect(xStart, yTop, pr - xStart, Math.max(0, yPremLo - yTop)); }
-    { const gd = ctx.createLinearGradient(0, yBot, 0, yDiscHi); gd.addColorStop(0, `rgba(16,185,129,${S.theme === 'light' ? .2 : .12})`); gd.addColorStop(1, 'rgba(16,185,129,0)'); ctx.fillStyle = gd; ctx.fillRect(xStart, yDiscHi, pr - xStart, Math.max(0, yBot - yDiscHi)); }
-    ctx.setLineDash([4, 4]); ctx.strokeStyle = withAlpha(C.mut, 0.533); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xStart, yMid); ctx.lineTo(pr, yMid); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = C.mut; ctx.font = '600 9.5px Inter,sans-serif'; ctx.textAlign = 'right';
-    ctx.fillText('PREMIUM', pr - 6, yTop + 10); ctx.fillText('EQ 50%', pr - 6, yMid - 7); ctx.fillText('DISCOUNT', pr - 6, yBot - 10);
-  }
-  if (LSET.fvg) {
-    ctx.font = '700 9px Inter,sans-serif'; ctx.textAlign = 'left';
-    for (const f of fvgs.slice(-8)) {
-      const x0 = clamp(X(f.idx) - bw / 2, L, pr - 8), y0 = Y(f.top), y1 = Y(f.bot), h = Math.max(2, y1 - y0);
-      zoneBox(x0, y0, pr - x0, h, f.dir === 1 ? '16,185,129' : '169,156,240', .28, .05, .8, .35);
-      ctx.fillStyle = f.dir === 1 ? C.up : C.smc; ctx.fillText('FVG', x0 + 4, (y0 + y1) / 2);
-    }
-  }
-  if (LSET.ob) {
-    ctx.font = '700 9px Inter,sans-serif'; ctx.textAlign = 'left';
-    for (const o of [...it.obs.slice(-6).map(o => ({ ...o, lbl: 'OB' })), ...sw.obs.slice(-3).map(o => ({ ...o, lbl: 'SW OB' }))]) {
-      const x0 = clamp(X(o.idx) - bw / 2, L, pr - 8), y0 = Y(o.hi), y1 = Y(o.lo), h = Math.max(2, y1 - y0);
-      zoneBox(x0, y0, pr - x0, h, o.dir === 1 ? '59,130,246' : '239,68,68', o.lbl === 'SW OB' ? .36 : .28, .05, o.lbl === 'SW OB' ? .95 : .75, .4);
-      ctx.fillStyle = C.fgHi; ctx.fillText(o.lbl, x0 + 4, (y0 + y1) / 2);
-    }
-  }
-  const drawEvents = (list, mode) => {
-    for (const e of list) {
-      if (e.x1 < i0 - 40 && e.x0 < i0 - 40) continue;
-      const x0 = Math.max(L, X(e.x0)), x1 = Math.min(pr, X(e.x1)), y = Y(e.level);
-      if (x1 < L || x0 > pr || y < T || y > pB) continue;
-      const isEq = mode === 'eq', col = isEq ? (e.kind === 'EQH' ? C.dn : C.up) : (e.dir === 1 ? C.up : C.dn);
-      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = mode === 'swing' ? 1.7 : 1.05;
-      ctx.setLineDash(mode === 'swing' ? [] : isEq ? [2, 3] : [5, 4]);
-      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = mode === 'swing' ? '700 10.5px Inter,sans-serif' : '600 9.5px Inter,sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(e.kind, clamp((x0 + x1) / 2, L + 24, pr - 24), y + ((isEq ? (e.kind === 'EQH') : (e.dir === 1)) ? -8 : 9));
-    }
-  };
-  if (LSET.it) drawEvents(smc.it.events.slice(-14), 'int'); if (LSET.sw) drawEvents(smc.sw.events.slice(-8), 'swing'); if (LSET.eq) drawEvents(eqPools.slice(-8), 'eq');
-  if (LSET.hl) {
-    ctx.font = '700 10px Inter,sans-serif'; ctx.setLineDash([]); ctx.textAlign = 'right';
-    if (sw.top != null) { const y = Y(sw.top), x0 = Math.max(L, X(sw.topI)); if (y >= T && y <= pB) { ctx.strokeStyle = C.dn; ctx.fillStyle = C.dn; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(pr, y); ctx.stroke(); ctx.fillText(sw.trend === -1 ? 'Strong High' : 'Weak High', pr - 6, y - 8); } }
-    if (sw.bot != null) { const y = Y(sw.bot), x0 = Math.max(L, X(sw.botI)); if (y >= T && y <= pB) { ctx.strokeStyle = C.up; ctx.fillStyle = C.up; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(pr, y); ctx.stroke(); ctx.fillText(sw.trend === 1 ? 'Strong Low' : 'Weak Low', pr - 6, y + 9); } }
-  }
-  ctx.restore();
-}
-
 // ---------------- Risk Intel (Market Weather · News Gate · Portfolio X-Ray) ----------------
 const RI = {
   tab: 'weather',
@@ -2050,7 +1951,7 @@ const stepDec = () => { const s = stepPrice(); if (s >= 1) return 0; const d = m
 // ---------------- Data merge: klines vs footprint bars ----------------
 function rebuildCandles() {
   candles = Array.from(klinesMap.keys()).sort((a, b) => a - b).map(t => klinesMap.get(t));
-  IC.k = ''; SMC_CACHE.k = ''; SMC_UI_KEY = '';
+  IC.k = ''; SMC_CACHE.k = '';
 }
 function rebuildFpBars() {
   const ld = meta.lotDecimals;
@@ -2698,7 +2599,7 @@ function switchFeed(sym, tf) {
   }
   if (tf && IV[tf] && tf !== S.tf) { S.tf = tf; markTf(); changed = true; }
   if (!changed) { if (TA) TA.onChartSnapshot(S.sym, S.tf); return; }
-  SMC_CACHE.k = ''; SMC_UI_KEY = ''; save(); load(); updateChatCtx();
+  SMC_CACHE.k = ''; save(); load(); updateChatCtx();
 }
 function draw() {
   raf = 0; lastPaintTs = performance.now();
@@ -3683,7 +3584,7 @@ $('#cLayers') && $('#cLayers').addEventListener('click', e => {
   const b = e.target.closest('.smc-lbtn'); if (!b) return;
   if (b.dataset.layer) S.smcLayers[b.dataset.layer] = !S.smcLayers[b.dataset.layer];
   else if (b.dataset.fplayer) S.fpLayers[b.dataset.fplayer] = !S.fpLayers[b.dataset.fplayer];
-  renderLayerChips(); save(); SMC_UI_KEY = ''; updateCardsUI(); requestPaint(true);
+  renderLayerChips(); save(); updateCardsUI(); requestPaint(true);
 });
 $('#bRetry') && ($('#bRetry').onclick = () => load());
 
