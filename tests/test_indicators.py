@@ -1059,6 +1059,6 @@ def test_indicators_memory_and_positioning_api_routes():
 
 def test_ui_exposes_indicator_prompts_and_auto_memory_sync():
     html = ui_source_text()
-    assert "RSI / MACD" in html and "Flow / positioning" in html
+    assert "Indicators" in html and "Positioning" in html
     assert "syncIndicatorMemory" in html
     assert "/market/indicators?symbol=" in html

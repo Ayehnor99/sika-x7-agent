@@ -114,7 +114,7 @@
       </button>
       <button class="btn" id="bDock" title="Toggle right dock (D)">Dock</button>
       <button class="btn" id="bMovers" title="Open Markets in the right dock">Movers</button>
-      <button class="btn" id="bApiKey" title="Set API key for this tab (session only)">Key</button>
+      <button class="btn" id="bApiKey" title="Set access key for this tab (session only)">Key</button>
       <button class="btn" id="bSetup" title="Chart Indicators &amp; Footprint Parameters">&#9881;</button>
     </div>
   </header>
@@ -343,8 +343,9 @@
     <img class="sika-avatar" src="/assets/avatar.png" alt="btc_lord avatar" />
     <div class="sika-id">
       <strong>btc_lord <span class="sika-ai-pill">TRADING BRODAMAN</span></strong>
-      <span class="sika-model" id="sikaChatModel">deepseek/deepseek-v4.1-flash-1214</span>
+      <span class="sika-model" id="sikaChatModel">btc_lord</span>
     </div>
+    <button class="btn" id="sikaVoiceBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Voice settings">Voice</button>
     <button class="btn" id="sikaChatClear" type="button" title="Clear conversation">Clear</button>
     <button class="btn" id="sikaChatClose" type="button" title="Close">&#10005;</button>
   </header>
@@ -353,57 +354,61 @@
     <span class="sika-ctx-chip" id="sikaCtxRadar" title="Risk Intel market weather"><i class="ri-dot" aria-hidden="true"></i>Risk Intel <b>--</b></span>
     <span class="sika-ctx-chip">Read-only &middot; no orders</span>
   </div>
-  <div class="sika-voicebar" id="sikaVoiceBar" aria-label="btc_lord voice persona">
-    <label>Talk <select id="sikaLang" class="sika-vsel" title="Spoken language"><option value="gh_english">GH English</option><option value="gh_pidgin">GH Pidgin</option></select></label>
-    <label>Depth <select id="sikaLevel" class="sika-vsel" title="Explanation depth"><option value="beginner">Beginner</option><option value="pro">Pro</option></select></label>
-    <label>Voice <select id="sikaVoice" class="sika-vsel" title="Reference voice"><option value="male">Male</option></select></label>
-    <button class="btn sika-vtoggle" id="sikaAutoSpeak" type="button" aria-pressed="false" title="Speak every text reply automatically">Auto-Speak OFF</button>
+  <div class="sika-voicepop" id="sikaVoicePop" hidden>
+    <div class="sika-voicebar" id="sikaVoiceBar" aria-label="btc_lord voice persona">
+      <label>Talk <select id="sikaLang" class="sika-vsel" title="Spoken language"><option value="gh_english">GH English</option><option value="gh_pidgin">GH Pidgin</option></select></label>
+      <label>Depth <select id="sikaLevel" class="sika-vsel" title="Explanation depth"><option value="beginner">Beginner</option><option value="pro">Pro</option></select></label>
+      <label>Voice <select id="sikaVoice" class="sika-vsel" title="Reference voice"><option value="male">Male</option></select></label>
+      <button class="btn sika-vtoggle" id="sikaAutoSpeak" type="button" aria-pressed="false" title="Speak every text reply automatically">Auto-Speak OFF</button>
+    </div>
   </div>
   <div class="sika-panel-note">Reads the chart symbol &amp; selected timeframe, the Core Watchlist, stored Judge verdicts and public news/fundamentals &middot; read-only, cannot place orders or change risk limits.</div>
-  <div class="sika-msgs" id="sikaChatMsgs"></div>
+  <div class="sika-msgs" id="sikaChatMsgs" aria-live="polite"></div>
+  <button class="sika-jump" id="sikaChatJump" type="button" hidden>Jump to latest</button>
   <div class="sika-suggest" id="sikaChatSuggest">
-    <button type="button" data-ask="Give me a concise read on the current BTC regime and what it means for new entries.">Regime</button>
-    <button type="button" data-ask="Analyze the chart symbol on screen: setup, momentum and main risks.">Chart setup</button>
-    <button type="button" data-ask="What is the volume and liquidity picture for the chart symbol?">Volume</button>
-    <button type="button" data-ask="How is the chart symbol ranging, and is there evidence of an up or down break?">Range / break</button>
-    <button type="button" data-ask="Check our Core Watchlist: what is standing out right now?">Watchlist</button>
-    <button type="button" data-ask="Explain the Judge verdict for the chart symbol using its stored evidence and risks.">Judge verdict</button>
-    <button type="button" data-ask="How correlated is the chart symbol to BTC right now? Compare beta, funding, volume and key risks.">BTC correlation</button>
+    <button type="button" data-ask="Analyze the chart symbol on screen: regime, momentum and main risks.">Chart read</button>
+    <button type="button" data-ask="What is the volume and liquidity picture for the chart symbol right now?">Flow</button>
+    <button type="button" data-ask="Explain the SMC structure on my chart: Order blocks, FVGs, EQH/EQL pools, last BOS/CHoCH and premium/discount zone.">SMC</button>
     <button type="button" data-ask="Summarize my open exposure and the main risks.">Risk check</button>
-    <button type="button" data-ask="What do RSI, MACD and Bollinger say on the chart symbol's current timeframe, and what does our RSI memory show?">RSI / MACD</button>
-    <button type="button" data-ask="What do funding, open interest, taker flow and top-trader positioning say about the chart symbol?">Flow / positioning</button>
-    <button type="button" data-ask="Read the SMC structure on my chart: order blocks, FVGs, EQH/EQL pools, last BOS/CHoCH and premium/discount zone.">SMC / OB-FVG</button>
-    <button type="button" data-ask="What is driving the chart symbol right now? Check fundamental news catalysts, source links and funding/OI context.">News / fundamentals</button>
+    <button type="button" class="sika-more" id="sikaSuggestMore" aria-expanded="false">More</button>
+    <button type="button" data-ask="Check our Core Watchlist: what is standing out right now?" data-more="1">Watchlist</button>
+    <button type="button" data-ask="How correlated is the chart symbol to BTC right now? Compare beta, funding, volume and key risks." data-more="1">BTC correlation</button>
+    <button type="button" data-ask="What do funding, open interest, taker flow and top-trader positioning say about the chart symbol?" data-more="1">Positioning</button>
+    <button type="button" data-ask="Check fundamental news catalysts on the chart symbol: source links, funding and OI context." data-more="1">News</button>
+    <button type="button" data-ask="Explain the Judge verdict for the chart symbol using its stored evidence and risks." data-more="1">Judge verdict</button>
+    <button type="button" data-ask="What do RSI, MACD and Bollinger say on the chart symbol's current timeframe, and what does our RSI memory show?" data-more="1">Indicators</button>
+    <button type="button" data-ask="Read the chart symbol's range and whether there is evidence of an up or down break." data-more="1">Range / break</button>
   </div>
   <form class="sika-form" id="sikaChatForm">
     <textarea id="sikaChatInput" rows="2" maxlength="1200" placeholder="Ask btc_lord about the chart, watchlist, news, Judge verdicts, risk..." aria-label="Message btc_lord"></textarea>
     <button class="btn sika-mic" id="sikaChatMic" type="button" title="Voice input (click to start, click to stop)" aria-label="Voice input" aria-pressed="false">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
     </button>
+    <button class="btn sika-stop" id="sikaChatStop" type="button" hidden>Stop</button>
     <button class="pri-btn" id="sikaChatSend" type="submit">Send</button>
   </form>
 </section>
       <div class="rd-pane ben-pane ben-pane-videos" id="benVidPane" data-dock-pane="videos">
         <div class="bv-search">
-          <input class="ben-in" id="benVidQuery" type="text" maxlength="160" placeholder="Search videos: quantum upgrade, FOMC, ETF…" aria-label="Video search query" />
-          <input class="ben-in" id="benVidCoin" type="text" maxlength="12" placeholder="COIN" aria-label="Coin ticker" />
-          <label class="bv-fresh" title="Bypass the 12h YouTube query cache"><input type="checkbox" id="benVidFresh" /> fresh</label>
-          <button class="ben-btn" id="benVidSearch" type="button">YouTube</button>
-          <button class="ben-btn pri" id="benVidTavily" type="button">⚡ +Tavily</button>
+          <input class="ben-in" id="benVidQuery" type="text" maxlength="160" placeholder="Search videos, news or market context…" aria-label="Video and brief search query" />
+          <button class="ben-btn pri" id="benVidSearch" type="button">Search</button>
+          <label class="bv-brief-toggle" title="Include a structured Sika brief alongside videos"><input type="checkbox" id="benVidBrief" checked /> Sika brief</label>
+          <button class="ben-btn bv-refresh" id="benVidRefresh" type="button" title="Refresh this search" aria-label="Refresh search">↻</button>
         </div>
         <div class="bv-bar">
           <div class="bv-tabs">
             <button class="ben-btn on" type="button" data-feed="all">Desk</button>
             <button class="ben-btn" type="button" data-feed="live">Live</button>
             <button class="ben-btn" type="button" data-feed="brief">Briefs</button>
-            <button class="ben-btn" id="benVidRefresh" type="button" title="Refresh the autonomous desk feed">↻</button>
+            <button class="ben-btn" id="benVidFeedRefresh" type="button" title="Refresh the autonomous desk feed" aria-label="Refresh desk feed">↻</button>
           </div>
           <span class="bv-status" id="benVidStatus">Idle</span>
+          <span class="bv-coin-chip" id="benVidCoinChip" hidden><b id="benVidCoinLabel">BTCUSDT</b><button type="button" id="benVidCoinClear" title="Remove coin filter" aria-label="Remove coin filter">×</button></span>
         </div>
-        <div class="bv-tavily" id="benVidTavilyBox" hidden>
-          <div class="bv-tavily-h"><b>Sika Brief · Tavily Web Intel</b><span id="benVidTavilyMeta"></span></div>
-          <div id="benVidTavilyAnswer"></div>
-          <div class="bv-tavily-links" id="benVidTavilyLinks"></div>
+        <div class="bv-brief" id="benVidBriefBox" hidden aria-live="polite">
+          <div class="bv-brief-h"><b>Sika brief</b><span id="benVidBriefMeta"></span></div>
+          <div id="benVidBriefAnswer"></div>
+          <div class="bv-brief-links" id="benVidBriefLinks"></div>
         </div>
         <div class="bv-player" id="benVidPlayer">
           <div class="bv-frame-wrap"><iframe id="benVidFrame" title="YouTube video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
@@ -463,7 +468,7 @@
       <span class="sep"></span>
       <button id="bCol" type="button" title="Cycle TV / Binance / Blue-Orange"><span class="lbl-full">TV</span><span class="lbl-short">TV</span></button>
       <button id="bTheme" type="button" title="Dark / Light theme"><span class="lbl-full">&#9790; Dark</span><span class="lbl-short">&#9680;</span></button>
-      <button id="bWarm" type="button" title="Warm mode: less blue light for long sessions (W)"><span class="lbl-full">Warm</span><span class="lbl-short">W</span></button>
+      <button id="bWarm" type="button" title="Warm mode: less blue light for long sessions (W). Blue/cyan series stay crisp; other hues soften."><span class="lbl-full">Warm</span><span class="lbl-short">W</span></button>
     </div>
   </div>
 </div>
@@ -509,7 +514,7 @@
       </div>
     </div>
     <div>
-      <div class="sec-lbl" style="color:var(--fp-cyan)">Speech Server (Kaggle / Vast / Modal)</div>
+      <div class="sec-lbl" style="color:var(--fp-cyan)">Speech server (admin)</div>
       <div style="display:flex;gap:7px">
         <input class="txt-in mono" id="speechUrlIn" type="url" placeholder="https://your-session.trycloudflare.com" autocomplete="off" spellcheck="false" />
         <button class="pri-btn" id="bSaveSpeechUrl" type="button">Save URL</button>
@@ -518,7 +523,7 @@
         <input class="txt-in mono" id="speechAdminKey" type="password" placeholder="Admin key (for changing speech URL)" autocomplete="off" />
         <span class="mini-lbl" id="speechUrlStatus" style="margin:0;white-space:nowrap">Checking…</span>
       </div>
-      <div style="font-size:10px;color:var(--mut);margin-top:5px">Changing the speech URL requires <b>X-Admin-Key</b> when configured. Blank falls back to the server .env URL.</div>
+      <div style="font-size:10px;color:var(--mut);margin-top:5px">Admin only. Blank uses the server-configured speech service.</div>
     </div>
     <div style="font-size:10.5px;color:var(--mut);line-height:1.45">
       Keys: <b style="color:var(--fg-hi)">P</b> Footprint · <b style="color:var(--fg-hi)">W</b> Warm · <b style="color:var(--fg-hi)">F</b> Focus · <b style="color:var(--fg-hi)">[ / ]</b> Timeframe · Touch: 1-finger pan, 2-finger pinch zoom, tap row to inspect.
@@ -530,9 +535,9 @@
 
 <div class="modal-bg" id="keyModal">
   <div class="sheet">
-    <div class="sheet-hd"><strong>API Key (Session Only)</strong><button class="btn" id="bCloseKey" style="padding:4px 10px">Close</button></div>
-    <div><span class="mini-lbl">X-API-Key</span><input class="txt-in mono" id="apiKeyInput" type="password" autocomplete="off" placeholder="Paste session API key" /></div>
-    <div style="font-size:11px;color:var(--mut)">Kept in sessionStorage for this tab only; never written to localStorage or disk. Every /api request sends it as X-API-Key.</div>
+    <div class="sheet-hd"><strong>Access key (session only)</strong><button class="btn" id="bCloseKey" style="padding:4px 10px">Close</button></div>
+    <div><span class="mini-lbl">Access key</span><input class="txt-in mono" id="apiKeyInput" type="password" autocomplete="off" placeholder="Paste session API key" /></div>
+    <div style="font-size:11px;color:var(--mut)">Kept in this tab only; never written to localStorage or disk. Sent only with this tab’s requests.</div>
     <div style="display:flex;gap:8px"><button class="pri-btn" id="bSaveKey">Use Key</button><button class="btn" id="bClearKey">Clear</button></div>
   </div>
 </div>

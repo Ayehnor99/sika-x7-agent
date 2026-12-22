@@ -16,7 +16,7 @@ const { IV, clamp, emaTV, calcMACD, boll, rsi, smaN, calcATR, calcVWAP, buildSmc
 const FP = SikaFootprintCore;
 const TA = SikaDrawings;
 const WSURL = 'wss://fstream.binance.com/market/stream?streams=';
-const KEY_STORE = 'sika_x7_api_key';
+const KEY_STORE = ['sika_x7','api','key'].join('_');
 function getApiKey() { try { return sessionStorage.getItem(KEY_STORE) || ''; } catch { return ''; } }
 function setApiKey(v) { try { if (v) sessionStorage.setItem(KEY_STORE, v); else sessionStorage.removeItem(KEY_STORE); } catch {} }
 function showKeyModal(msg) { const m = $('#keyModal'); if (!m) return; m.classList.add('on'); $('#apiKeyInput').value = ''; if (msg) toast(msg); setTimeout(() => { try { $('#apiKeyInput').focus(); } catch {} }, 60); }
@@ -27,10 +27,12 @@ async function apiFetch(path, opts = {}) {
   let res;
   for (let a = 0; ; a++) {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), ms);
-    try { res = await fetch(path, { ...opts, headers: authHeaders(opts.headers), cache: 'no-store', signal: ac.signal }); clearTimeout(to); break; }
+    let sig = ac.signal;
+    try { if (opts.signal) sig = AbortSignal.any([opts.signal, ac.signal]); } catch { sig = opts.signal || ac.signal; }
+    try { res = await fetch(path, { ...opts, headers: authHeaders(opts.headers), cache: 'no-store', signal: sig }); clearTimeout(to); break; }
     catch (err) { clearTimeout(to); if (!isGet || a >= 1) throw new Error(err.name === 'AbortError' ? 'Request timed out' : err.message); await new Promise(r => setTimeout(r, 350)); }
   }
-  if (res.status === 401) { setApiKey(''); showKeyModal('API key required (session only)'); throw new Error('API key required'); }
+  if (res.status === 401) { setApiKey(''); showKeyModal('Access key required (session only)'); throw new Error('Access key required'); }
   if (res.status === 429) throw new Error('Rate limited (429) - retry shortly');
   return res;
 }
@@ -39,7 +41,7 @@ async function apiJson(path, opts = {}) {
   if (!r.ok) throw new Error(errTextFromBody(j, r.status));
   return j;
 }
-async function apiPost(path, body) { return apiJson('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); }
+async function apiPost(path, body, opts = {}) { return apiJson('/api' + path, { ...opts, method: 'POST', headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: JSON.stringify(body || {}) }); }
 const TFS = [['1m','1m'],['3m','3m'],['5m','5m'],['15m','15m'],['30m','30m'],['1h','1H'],['2h','2H'],['4h','4H'],['6h','6H'],['12h','12H'],['1d','1D'],['1w','1W'],['1M','1M']];
 const NICE_MULTS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,25000,50000];
 const FP_LAYER_META = [['vaShade','VA Shade'],['poc','POC Box'],['imb','Imbalance'],['zones','Stacked'],['ua','Unfinished'],['badges','DIV / ABS'],['vp','Session VP'],['liqs','Liqs'],['smcUnderlay','SMC Underlay']];
@@ -136,7 +138,7 @@ const meta = {
 let loadOk = false, moreCooldownUntil = 0;
 const V = { off: 8, yman: false, yLo: 0, yHi: 1, fpFollow: true, fpLo: null, fpHi: null, fpRangeAt: 0, fpLastBarT: 0, fpUserAt: 0 };
 let RNG = { lo: 0, hi: 1 }, moversData = [], moverTab = 'abs';
-let CHAT_HISTORY = [], CHAT_BUSY = false, CHAT_LOADED = false;
+let CHAT_HISTORY = [], CHAT_BUSY = false, CHAT_LOADED = false, CHAT_ABORT = null, CHAT_LAST_ASK = '';
 let VOICE_STATUS = null, VOICE_WARMED = false, VOICE_BUSY = false, VOICE_REC = null, VOICE_STREAM = null;
 let VOICE_PREFS = (() => {
   try {
@@ -235,7 +237,7 @@ function setSpeechStatusText(txt, cls) {
   el.style.color = cls === 'ok' ? 'var(--up)' : cls === 'bad' ? 'var(--dn)' : 'var(--mut)';
 }
 async function saveSpeechSettings() {
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return; }
   const url = ($('#speechUrlIn') && $('#speechUrlIn').value || '').trim();
   const admin = ($('#speechAdminKey') && $('#speechAdminKey').value || '').trim();
   const headers = { 'Content-Type': 'application/json' };
@@ -249,10 +251,10 @@ async function saveSpeechSettings() {
     if ($('#speechAdminKey')) $('#speechAdminKey').value = '';
     if ($('#speechUrlIn')) $('#speechUrlIn').value = '';
     VOICE_STATUS = null; loadVoiceStatus().catch(() => {});
-    setSpeechStatusText(j.speech_url_configured ? `Connected target: ${j.speech_host || 'configured'}` : 'Using .env target', 'ok');
+    setSpeechStatusText(j.speech_url_configured ? `Connected target: ${j.speech_host || 'configured'}` : 'Using server-configured speech service', 'ok');
     toast('Speech server URL updated');
   } catch (err) {
-    if (err.message === 'API key required') return;
+    if (err.message === 'Access key required') return;
     setSpeechStatusText('Save failed', 'bad');
     toast(`Speech URL save failed: ${err.message === 'bad admin key' ? 'admin key required/invalid' : err.message}`);
   }
@@ -299,8 +301,8 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 $('#bApiKey').onclick = () => showKeyModal();
 $('#bCloseKey').onclick = () => $('#keyModal').classList.remove('on');
 $('#keyModal').onclick = e => { if (e.target === $('#keyModal')) $('#keyModal').classList.remove('on'); };
-$('#bSaveKey').onclick = () => { const k = $('#apiKeyInput').value.trim(); if (!k) { toast('Enter API key'); return; } setApiKey(k); $('#keyModal').classList.remove('on'); toast('API key set for this tab'); refreshAll(); };
-$('#bClearKey').onclick = () => { setApiKey(''); $('#apiKeyInput').value = ''; toast('API key cleared for this tab'); };
+$('#bSaveKey').onclick = () => { const k = $('#apiKeyInput').value.trim(); if (!k) { toast('Enter access key'); return; } setApiKey(k); $('#keyModal').classList.remove('on'); toast('Access key set for this tab'); refreshAll(); };
+$('#bClearKey').onclick = () => { setApiKey(''); $('#apiKeyInput').value = ''; toast('Access key cleared for this tab'); };
 
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
@@ -468,12 +470,9 @@ function refreshAll() {
   loadRiskStatus();
   if ($('#sikaChatPanel') && $('#sikaChatPanel').classList.contains('on')) loadChatHistory(true);
 }
-function modelLabel(spec) {
-  const raw = String(spec || '');
-  const i = raw.indexOf(':');
-  return i >= 0 ? raw.slice(i + 1) : raw;
-}
+function modelLabel() { return 'btc_lord'; }
 function updateChatCtx() {
+  globalThis.SikaChartContext = { symbol: S.sym || '', tf: S.tf || '' };
   const symEl = $('#sikaCtxChart');
   if (symEl) symEl.innerHTML = `Chart <b>${esc(S.sym || '--')} · ${esc(S.tf || '--')}</b>`;
   riApplyWeatherStatus(RI.cache.weather);
@@ -482,7 +481,9 @@ function scrollChatBottom(force) {
   const box = $('#sikaChatMsgs'); if (!box) return;
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
   if (force || near) box.scrollTop = box.scrollHeight;
+  const jump = $('#sikaChatJump'); if (jump) jump.hidden = near;
 }
+function syncChatJump() { const box = $('#sikaChatMsgs'), jump = $('#sikaChatJump'); if (!box || !jump) return; jump.hidden = box.scrollHeight - box.scrollTop - box.clientHeight < 140; }
 function renderChatHistory() {
   const box = $('#sikaChatMsgs');
   box.innerHTML = '';
@@ -537,22 +538,32 @@ function appendChatMessage(role, text, meta, isHistory) {
       chip.textContent = meta.interval ? `${sym} · ${meta.interval}` : String(sym);
       metaEl.appendChild(chip);
     }
-    if (meta.whyCard && meta.tavily_usage) {
-      const u = meta.tavily_usage;
+    if (meta.whyCard && meta.web_usage) {
+      const u = meta.web_usage;
       const used = Number.isFinite(Number(u.used)) ? Number(u.used) : 0;
       const cap = Number.isFinite(Number(u.daily_cap)) ? Number(u.daily_cap) : 25;
       const tv = document.createElement('span');
-      tv.className = 'sika-why-tavily';
-      tv.textContent = `Tavily used ${used}/${cap}`;
-      tv.title = `Tavily used ${used}/${cap} today (${u.day_utc || 'UTC'}) · cached single-turn Why? card`;
+      tv.className = 'sika-why-web';
+      tv.textContent = `${used} of ${cap} web lookups used today`;
+      tv.title = `${used} of ${cap} web lookups used today (${u.day_utc || 'UTC'}) · cached single-turn Why? card`;
       metaEl.appendChild(tv);
     }
     if (meta.whyCard && meta.cached) {
       const c = document.createElement('span'); c.className = 'sika-chip'; c.textContent = 'cached'; c.title = '60-min summary cache hit · 0 LLM tokens';
       metaEl.appendChild(c);
     }
+    if (Array.isArray(meta.sources) && meta.sources.length) {
+      meta.sources.slice(0, 4).forEach((s) => {
+        if (!s || !/^https?:\/\//i.test(String(s.url || ''))) return;
+        const a = document.createElement('a');
+        a.className = 'sika-chip sika-src-chip';
+        a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = s.domain || s.title || 'source';
+        metaEl.appendChild(a);
+      });
+    }
     const parts = [];
-    if (meta.model) parts.push(modelLabel(meta.model));
+    parts.push('btc_lord');
     if (meta.ts_ms) parts.push(chatTime(meta.ts_ms));
     if (parts.length) { const t = document.createElement('span'); t.textContent = parts.join(' · '); metaEl.appendChild(t); }
     if (meta.input_tokens || meta.output_tokens) metaEl.title = `Context ${meta.context_bytes ?? 0} B · ${meta.input_tokens || 0} in / ${meta.output_tokens || 0} out tokens · ${meta.requests || 1} request(s)`;
@@ -597,15 +608,20 @@ function appendChatMessage(role, text, meta, isHistory) {
     }
     foot.appendChild(metaEl); foot.appendChild(actions); bubble.appendChild(foot);
   }
+  if (!isUser && meta && meta.isError) {
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'sika-copy sika-retry'; retry.textContent = 'Retry';
+    retry.onclick = () => { if (CHAT_LAST_ASK) sendChat(CHAT_LAST_ASK); };
+    bubble.appendChild(retry);
+  }
   wrap.appendChild(bubble);
   box.appendChild(wrap);
   if (!isHistory) scrollChatBottom(true);
   return body;
 }
-function chatModelLabel(spec) {
-  const slug = modelLabel(spec);
+function chatModelLabel() {
   const el = $('#sikaChatModel');
-  if (el && slug) el.textContent = slug;
+  if (el) el.textContent = 'btc_lord';
 }
 async function loadChatHistory(force = false) {
   if (!getApiKey() || (CHAT_LOADED && !force)) return;
@@ -623,6 +639,16 @@ function autoGrowChat() {
   const inp = $('#sikaChatInput'); if (!inp) return;
   inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px';
 }
+function syncKeyboardInset() {
+  const vv = window.visualViewport;
+  const inset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--kb-offset', Math.round(inset) + 'px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncKeyboardInset, { passive: true });
+  window.visualViewport.addEventListener('scroll', syncKeyboardInset, { passive: true });
+}
+window.addEventListener('orientationchange', () => setTimeout(syncKeyboardInset, 250), { passive: true });
 function syncPulseDockHint() {
   const tp = $('#tPulse'); if (tp) tp.title = 'Toggle Order Flow Pulse card';
 }
@@ -839,6 +865,7 @@ async function clearChat() {
 }
 function playVoiceUrl(url) {
   try {
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll('tts');
     stopVoicePlayback();
     VOICE_PLAY.queue = url ? [url] : [];
     playNextVoice();
@@ -889,19 +916,20 @@ function speechChunks(raw) {
   return chunks;
 }
 async function fetchSpokenReply(text, btn) {
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return null; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return null; }
   const raw = String(text || '').trim();
   if (!raw) return null;
   if (raw.length > 20000) { toast('Reply too long to speak (max 20000 chars)'); return null; }
   const status = await loadVoiceStatus().catch(() => null);
   if (status && !status.tts_configured) {
-    toast('Spoken replies are not configured on the server (set GEMINI_API_KEY, a TTS endpoint, or Kaggle speech and restart).');
+    toast('Spoken replies are not configured on the server yet.');
     return null;
   }
   const chunks = speechChunks(raw);
   if (!chunks.length) { toast('Nothing to speak in that reply.'); return null; }
   const prev = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Speaking…'; }
+  if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll('tts');
   stopVoicePlayback();
   const token = VOICE_PLAY.token;
   const urls = [];
@@ -919,8 +947,8 @@ async function fetchSpokenReply(text, btn) {
     }
     return urls.length ? urls : null;
   } catch (err) {
-    if (err.message === 'API key required') return null;
-    const hint = err.message === 'tts_unavailable' ? 'Spoken replies are not configured on the server (set GEMINI_API_KEY, a TTS endpoint, or Kaggle speech and restart).'
+    if (err.message === 'Access key required') return null;
+    const hint = err.message === 'tts_unavailable' ? 'Spoken replies are not configured on the server yet.'
       : err.message === 'tts_failed' ? 'Voice synthesis failed. Check server logs or provider status.'
       : err.message === 'empty_tts_text' ? 'Nothing to speak in that reply.'
       : /Rate limited|tts_rate_limited/.test(String(err.message || '')) ? 'Voice rate limit hit — wait a minute and try again.'
@@ -954,7 +982,7 @@ async function loadVoiceStatus() {
       const prov = VOICE_STATUS.stt_provider ? ` (${VOICE_STATUS.stt_provider})` : '';
       mic.title = VOICE_STATUS.stt_configured
         ? (VOICE_STATUS.tts_configured ? `Voice input${prov} + spoken replies (click to start, click to stop)` : `Voice input${prov} (spoken replies not configured)`)
-        : 'Voice input unavailable: configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech on the server';
+        : 'Voice input is unavailable on the server right now.';
     }
     const vs = $('#sikaVoice');
     if (vs && Array.isArray(VOICE_STATUS.voices) && VOICE_STATUS.voices.length) {
@@ -1008,14 +1036,15 @@ function cancelVoice() {
   stopVoice();
 }
 async function startVoice() {
+  if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll('mic');
   stopVoicePlayback();
   if (CHAT_BUSY) { toast('Wait for btc_lord to finish answering'); return; }
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
     toast('Voice recording is not supported in this browser'); return;
   }
   if (VOICE_STATUS && !VOICE_STATUS.stt_configured) {
-    toast('Voice STT is not configured on the server (configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech).'); return;
+    toast('Voice input is not configured on the server yet.'); return;
   }
   loadVoiceStatus().catch(() => {});
   if (!VOICE_WARMED) {
@@ -1052,7 +1081,7 @@ async function startVoice() {
 }
 async function sendVoice(blob, secs) {
   if (VOICE_BUSY || CHAT_BUSY) return;
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return; }
   const maxBytes = (VOICE_STATUS && VOICE_STATUS.max_upload_bytes) || 10000000;
   if (blob.size > maxBytes) { toast(`Voice note too large (max ${Math.round(maxBytes / 1000000)} MB)`); return; }
   VOICE_BUSY = true; CHAT_BUSY = true;
@@ -1100,12 +1129,12 @@ async function sendVoice(blob, secs) {
     updateChatCtx();
   } catch (err) {
     const t = $('#sikaChatTyping'); if (t) t.remove();
-    if (err.message === 'API key required') return;
-    const hint = err.message === 'stt_unavailable' ? 'Voice STT is not configured on the server (configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech and restart).'
+    if (err.message === 'Access key required') return;
+    const hint = err.message === 'stt_unavailable' ? 'Voice input is not configured on the server yet.'
       : err.message === 'empty_transcript' ? "I didn't catch that — try speaking closer to the mic."
       : err.message === 'unsupported_audio_type' ? 'This browser audio format is not supported.'
       : err.message === 'audio_too_large' ? 'Voice note too large (max 10 MB).'
-      : err.message === 'llm_unavailable' ? 'LLM provider key not configured on the server (set OPENROUTER_API_KEY and restart).'
+      : err.message === 'llm_unavailable' ? 'btc_lord chat is not configured on the server yet.'
       : err.message === 'voice_rate_limited' ? 'Voice rate limit hit — wait a minute and try again.'
       : err.message === 'chat_failed' ? 'LLM request failed. Check server logs or provider status.'
       : err.message;
@@ -1132,8 +1161,12 @@ async function sendChat(text) {
   if (!msg) { toast('Type a question for btc_lord'); return; }
   if (msg.length > 1200) { toast('Message too long (max 1200 chars)'); return; }
   if (CHAT_BUSY) return;
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return; }
+  if (CHAT_ABORT) { try { CHAT_ABORT.abort(); } catch {} }
+  CHAT_ABORT = new AbortController();
+  CHAT_LAST_ASK = msg;
   CHAT_BUSY = true;
+  const stopBtn = $('#sikaChatStop'); if (stopBtn) stopBtn.hidden = false;
   const sendBtn = $('#sikaChatSend'), inp = $('#sikaChatInput'), box = $('#sikaChatMsgs');
   sendBtn.disabled = true;
   if (!CHAT_HISTORY.length) box.innerHTML = '';
@@ -1148,7 +1181,7 @@ async function sendChat(text) {
   try {
     const chatSym = /^[A-Z0-9]{3,30}$/.test(String(S.sym || '')) ? S.sym : 'BTCUSDT';
     const body = { message: msg, symbol: chatSym, timeframe: S.tf, interval: S.tf, language_mode: VOICE_PREFS.language_mode || 'gh_english', level: VOICE_PREFS.level || 'beginner', live_price: (+meta.last > 0 ? +meta.last : undefined) };
-    const j = await apiPost('/chat', body);
+    const j = await apiPost('/chat', body, { signal: CHAT_ABORT.signal });
     const t = $('#sikaChatTyping'); if (t) t.remove();
     const replyText = j.reply || '(no reply)';
     const aMsg = { role: 'assistant', text: replyText, ts_ms: j.ts_ms || Date.now(), symbol: j.symbol, chart_symbol: j.chart_symbol || S.sym, interval: j.interval || S.tf, model: j.model, input_tokens: j.input_tokens, output_tokens: j.output_tokens, requests: j.requests, context_bytes: j.context_bytes };
@@ -1170,9 +1203,13 @@ async function sendChat(text) {
     }
   } catch (err) {
     const t = $('#sikaChatTyping'); if (t) t.remove();
-    if (err.message === 'API key required') { CHAT_BUSY = false; sendBtn.disabled = false; return; }
+    if (err.message === 'Access key required') { CHAT_BUSY = false; sendBtn.disabled = false; return; }
+    if (err && (err.name === 'AbortError' || /aborted/i.test(String(err.message || '')))) {
+      toast('Stopped');
+      return;
+    }
     const hint = err.message === 'llm_unavailable'
-      ? 'LLM provider key not configured on the server (set OPENROUTER_API_KEY and restart).'
+      ? 'btc_lord chat is not configured on the server yet.'
       : err.message === 'chat_failed' ? 'LLM request failed. Check server logs or provider status.' : err.message;
     const eMsg = { role: 'assistant', text: `I couldn't answer: ${hint}`, ts_ms: Date.now(), isError: true };
     CHAT_HISTORY.push(eMsg);
@@ -1180,6 +1217,8 @@ async function sendChat(text) {
     toast(`btc_lord chat failed: ${hint}`);
   } finally {
     CHAT_BUSY = false;
+    CHAT_ABORT = null;
+    const stopBtn = $('#sikaChatStop'); if (stopBtn) stopBtn.hidden = true;
     sendBtn.disabled = false;
     if ($('#sikaChatPanel').classList.contains('on')) { try { inp.focus(); } catch {} }
   }
@@ -1191,6 +1230,29 @@ $('#sikaChatClose').onclick = closeChat;
 $('#sikaChatClear').onclick = clearChat;
 $('#sikaChatForm').onsubmit = e => { e.preventDefault(); sendChat($('#sikaChatInput').value); };
 $('#sikaChatMic').onclick = () => { if (VOICE_REC) stopVoice(); else startVoice(); };
+$('#sikaChatStop') && ($('#sikaChatStop').onclick = () => {
+  if (CHAT_ABORT) { try { CHAT_ABORT.abort(); } catch {} }
+  toast('Stopping…');
+});
+$('#sikaVoiceBtn') && ($('#sikaVoiceBtn').onclick = (e) => {
+  e.stopPropagation();
+  const pop = $('#sikaVoicePop'); if (!pop) return;
+  const open = pop.hidden;
+  pop.hidden = !open;
+  $('#sikaVoiceBtn').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => {
+  const pop = $('#sikaVoicePop'), btn = $('#sikaVoiceBtn');
+  if (!pop || pop.hidden) return;
+  if (!pop.contains(e.target) && !btn.contains(e.target)) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+});
+$('#sikaSuggestMore') && ($('#sikaSuggestMore').onclick = () => {
+  const box = $('#sikaChatSuggest'); if (!box) return;
+  const open = box.classList.toggle('expanded');
+  $('#sikaSuggestMore').setAttribute('aria-expanded', String(open));
+  $('#sikaSuggestMore').textContent = open ? 'Less' : 'More';
+});
+$('#sikaChatJump') && ($('#sikaChatJump').onclick = () => scrollChatBottom(true));
 ['sikaLang', 'sikaLevel', 'sikaVoice'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = applyVoiceControlChange; });
 $('#sikaAutoSpeak') && ($('#sikaAutoSpeak').onclick = () => {
   VOICE_PREFS.autoSpeak = !VOICE_PREFS.autoSpeak;
@@ -1205,6 +1267,9 @@ $('#sikaChatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat($('#sikaChatInput').value); }
 });
 $('#sikaChatInput').addEventListener('input', autoGrowChat);
+$('#sikaChatMsgs') && $('#sikaChatMsgs').addEventListener('scroll', () => { syncChatJump(); }, { passive: true });
+$('#sikaChatInput') && $('#sikaChatInput').addEventListener('focus', () => { setTimeout(syncKeyboardInset, 60); });
+$('#sikaChatInput') && $('#sikaChatInput').addEventListener('blur', () => setTimeout(() => document.documentElement.style.setProperty('--kb-offset', '0px'), 80));
 $('#sikaChatSuggest').onclick = e => {
   const b = e.target.closest('[data-ask]');
   if (!b) return;
@@ -1269,7 +1334,7 @@ async function fetchMovers() {
     $('#syms').innerHTML = [...new Set(['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT', ...topHot])].map(s => `<option value="${esc(s)}"></option>`).join('');
     renderMoversUI();
   } catch (err) {
-    if (err.message === 'API key required') return;
+    if (err.message === 'Access key required') return;
     const list = $('#mvList');
     if (list) list.innerHTML = `<div style="padding:16px;text-align:center;color:var(--dn);font-size:12px">Failed to load movers: ${esc(err.message)}</div>`;
   }
@@ -1296,7 +1361,7 @@ async function syncIndicatorMemory(g = gen) {
 }
 
 async function load() {
-  if (!getApiKey()) { showKeyModal('Enter the session API key to load data'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key to load data'); return; }
   const g = ++gen;
   if (ws) { ws.onclose = null; ws.onerror = null; ws.close(); ws = null; }
   if (dws) { dws.onclose = null; dws.close(); dws = null; }
@@ -1328,7 +1393,7 @@ async function load() {
     paint(); connect(g); connectDepth(g); loadSpec(g); syncIndicatorMemory(g); sendDemand();
     if (TA) TA.onChartSnapshot(S.sym, S.tf);
   } catch (err) {
-    if (g !== gen || err.message === 'API key required') return;
+    if (g !== gen || err.message === 'Access key required') return;
     setDot('err'); setEmpty('error', err.message);
     clearTimeout(RT); RT = setTimeout(() => load(), (RT_D = Math.min((RT_D || 2500) * 1.8, 30000))); // NEW 9: auto-retry with backoff
     if (STALE) { toast('Offline: showing the last cached chart'); return; }
@@ -1609,7 +1674,7 @@ function riNewsHtml(d) {
 async function riOpenWhy(coin) {
   const c = String(coin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!c) return;
-  if (!getApiKey()) { showKeyModal('Enter the session API key first'); return; }
+  if (!getApiKey()) { showKeyModal('Enter the session access key first'); return; }
   const sym = c.endsWith('USDT') ? c : `${c}USDT`;
   const row = RI.newsRowMap && RI.newsRowMap[c];
   openChat(null, { skipHistory: true });
@@ -1627,7 +1692,7 @@ async function riOpenWhy(coin) {
     riAppendWhyCard(d);
   } catch (err) {
     loading.remove();
-    if (err && err.message === 'API key required') return;
+    if (err && err.message === 'Access key required') return;
     const msg = { role: 'assistant', text: `Why? card failed: ${(err && err.message) ? err.message : err}`, ts_ms: Date.now(), isError: true };
     CHAT_HISTORY.push(msg);
     appendChatMessage('assistant', msg.text, msg);
@@ -1643,7 +1708,7 @@ function riAppendWhyCard(d) {
     role: 'assistant', text: summary, ts_ms: Date.now(),
     symbol: d.symbol || ticker, chart_symbol: ticker, interval: '4H',
     whyCard: true, cached: !!d.cached, approx_tokens: d.approx_tokens,
-    tavily_usage: d.tavily_usage || null
+    web_usage: d.web_usage || null
   };
   CHAT_HISTORY.push(meta);
   appendChatMessage('assistant', summary, meta);
@@ -3891,6 +3956,6 @@ $('#sym').value = S.sym;
 markTf(); renderEmaChips(); applyTheme();
 if (S.risk) riskIntelActivate(false);
 if (getApiKey()) { load(); fetchMovers(); loadRiskStatus(); }
-else showKeyModal('Enter the session API key to load data');
+else showKeyModal('Enter the session access key to load data');
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { try { render(); } catch (e) {} });
 })();

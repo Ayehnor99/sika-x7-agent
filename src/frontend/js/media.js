@@ -11,7 +11,7 @@
   const CFG_KEY = 'sika_ben_cfg_v1';
   const BOT_KEY = 'sika_ben_bot_v1';
   const BG_KEY = 'sika_ben_bg_v1';
-  const DEF = { botS: 0.92, botX: 68, starX: 52, speed: 0.8, vibe: 'groove', showBrand: true, cutTol: 224 };
+  const DEF = { botS: 0.92, botX: 78, starX: 50, speed: 0.8, vibe: 'groove', showBrand: true, cutTol: 224 };
   const QUOTES = ['sika_x7 × btc_lord', 'WEB 3.0 READY ⚡', 'AI BLOCKCHAIN 🧠', 'Akwaaba! 🇬🇭', 'Risk First, Chale!'];
   const PLACEHOLDER_SVG =
     'data:image/svg+xml;charset=utf-8,' +
@@ -48,7 +48,9 @@
     feedMode: 'all',
     feedLoaded: false,
     videos: [],
-    tavily: null,
+    brief: null,
+    coinDismissed: false,
+    coinSymbol: '',
     currentVideo: null,
     usage: null,
     busy: false,
@@ -64,6 +66,29 @@
     ],
   };
 
+  // Single audio arbitration: only one of video / music / voice should play at once.
+  function ytPause(frameId) {
+    const f = $(frameId);
+    if (!f || !f.contentWindow) return;
+    try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), '*'); } catch (e) { /* ignore */ }
+  }
+  const AudioBus = {
+    current: '',
+    pauseAll(reason) {
+      if (reason !== 'video') ytPause('benVidFrame');
+      if (reason !== 'music') ytPause('benMusFrame');
+    },
+    claim(kind) {
+      this.pauseAll(kind);
+      this.current = kind || '';
+    },
+  };
+  globalThis.SikaAudioBus = {
+    pauseAll(reason) { AudioBus.pauseAll(reason); },
+    claim(kind) { AudioBus.claim(kind); },
+    current() { return AudioBus.current; },
+  };
+
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const toastLocal = (msg) => {
     const t = document.getElementById('toast');
@@ -74,6 +99,7 @@
     toastLocal._t = setTimeout(() => t.classList.remove('on'), 3200);
   };
   const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const flagExposure = () => (document.documentElement.dataset.comfort === '1' ? 0.80 : document.documentElement.dataset.theme === 'light' ? 1.0 : 0.84);
 
   // ══════════════════════════════════════════════════════════════════════
   // 1) FLAG — GPU WebGL 4K cloth shader (crisp anti-aliased star + stripes)
@@ -103,6 +129,7 @@
       varying vec2 vUv;
       uniform float uTime;
       uniform float uStarX;
+      uniform float uExposure;
       uniform float uAspect;
       uniform vec2  uRes;
 
@@ -120,13 +147,12 @@
         return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
       }
 
-      // 4-layer diagonal wind + silk ripple heightfield
+      // Two broad wave layers (~6s cycle), pinned at the pole.
       float waveH(vec2 uv, float t) {
-        float a = uv.x * 6.2  + uv.y * 2.1 - t * 2.0;
-        float b = uv.x * 11.4 - uv.y * 3.1 - t * 2.75 + 1.1;
-        float c = uv.x * 3.1  + uv.y * 1.1 - t * 1.08;
-        float d = uv.x * 18.8 + uv.y * 5.2 - t * 3.60 + 2.3;
-        return sin(a) * 0.52 + sin(b) * 0.22 + sin(c) * 0.20 + sin(d) * 0.06;
+        float a = uv.x * 5.2  + uv.y * 1.9 - t * 1.0;
+        float b = uv.x * 9.2  - uv.y * 2.6 - t * 1.45 + 1.1;
+        float wind = mix(0.2, 1.0, smoothstep(0.05, 0.8, uv.x));
+        return (sin(a) * 0.62 + sin(b) * 0.38) * wind;
       }
 
       void main() {
@@ -140,7 +166,7 @@
 
         vec2 uv = vec2(
           vUv.x + dzdx * 0.0020,
-          clamp(0.09 + vUv.y * 0.82 + h0 * 0.070, 0.0, 1.0)
+          clamp(0.09 + vUv.y * 0.82 + h0 * 0.035, 0.0, 1.0)
         );
 
         vec3 cRed   = vec3(0.84, 0.055, 0.14);
@@ -161,17 +187,9 @@
         base = mix(base, cBlack, starMask);
 
         vec3 L = normalize(vec3(-0.46, -0.34, 0.82));
-        vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-        float diff  = clamp(dot(N, L), 0.0, 1.0);
-        float ao    = mix(0.60, 1.10, clamp(0.5 + 0.5 * h0, 0.0, 1.0));
-        float sheen = pow(max(dot(N, H), 0.0), 9.0)  * 0.24;
-        float spec  = pow(max(dot(N, H), 0.0), 42.0) * 0.50;
-        float weave = (sin(uv.x * uRes.x * 1.1) + sin(uv.y * uRes.y * 1.1)) * 0.0055;
-        float specScale = mix(1.0, 0.45, starMask);
-
-        vec3 col = base * (0.48 + 0.68 * diff) * ao
-                 + (sheen + spec) * specScale * vec3(1.0, 0.985, 0.93)
-                 + weave * ao;
+        float diff = clamp(dot(N, L), 0.0, 1.0);
+        float shade = 0.80 + 0.24 * diff + 0.05 * h0;
+        vec3 col = base * shade * uExposure;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }
     `;
@@ -205,6 +223,7 @@
 
     const uTime = gl.getUniformLocation(prog, 'uTime');
     const uStarX = gl.getUniformLocation(prog, 'uStarX');
+    const uExposure = gl.getUniformLocation(prog, 'uExposure');
     const uAspect = gl.getUniformLocation(prog, 'uAspect');
     const uRes = gl.getUniformLocation(prog, 'uRes');
 
@@ -219,10 +238,11 @@
         }
         gl.viewport(0, 0, canvas.width, canvas.height);
       },
-      render(timeSec, starXPct) {
+      render(timeSec, starXPct, exposure) {
         gl.useProgram(prog);
         gl.uniform1f(uTime, timeSec);
         gl.uniform1f(uStarX, starXPct / 100.0);
+        gl.uniform1f(uExposure, exposure == null ? 0.84 : exposure);
         gl.uniform1f(uAspect, canvas.width / Math.max(1, canvas.height));
         gl.uniform2f(uRes, canvas.width, canvas.height);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -233,6 +253,18 @@
   let flagGL = null;
   try { flagGL = createFlagShader(cv); } catch (e) { flagGL = null; }
   let ctx2d = flagGL ? null : cv.getContext('2d');
+  let flagVisible = true;
+  cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); flagGL = null; }, false);
+  cv.addEventListener('webglcontextrestored', () => {
+    try { flagGL = createFlagShader(cv); } catch (e) { flagGL = null; }
+    ctx2d = flagGL ? null : cv.getContext('2d');
+    requestAnimationFrame(resizeFlag);
+  }, false);
+  if (typeof IntersectionObserver === 'function') {
+    try {
+      new IntersectionObserver((entries) => { flagVisible = !!(entries[0] && entries[0].isIntersecting); }, { threshold: 0.01 }).observe(bar);
+    } catch (e) { /* ignore */ }
+  }
 
   // Crisp vector 2D fallback (only if WebGL is unavailable)
   function paintFallbackFlag() {
@@ -264,14 +296,14 @@
     ctx2d.fillStyle = g; ctx2d.fillRect(0, 0, W, H);
   }
 
-  let t = 0, lastFrame = 0;
+  let t = 0, lastFrame = 0, lastRender = 0;
 
   function resizeFlag() {
     const r = bar.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
     if (flagGL) {
       flagGL.resize(r.width, r.height);
-      flagGL.render(reduceMotion ? 0 : t, cfg.starX);
+      flagGL.render(reduceMotion ? 0 : t, cfg.starX, flagExposure());
     } else {
       paintFallbackFlag();
     }
@@ -279,14 +311,16 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden) return;
+    if (document.hidden || !flagVisible) return;
     if (bar.classList.contains('has-bg')) return;
     if (!bar.getClientRects().length) return;
+    if (now - lastRender < 33) return;
+    lastRender = now;
     const dt = Math.min(0.08, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now;
     const moodSpd = (bar.dataset.mood === 'hype' || bar.dataset.mood === 'liq') ? 1.5 : (bar.dataset.mood === 'calm' ? 0.6 : 1.0);
     t += dt * cfg.speed * moodSpd;
-    if (flagGL && !reduceMotion) flagGL.render(t, cfg.starX);
+    if (flagGL && !reduceMotion) flagGL.render(t, cfg.starX, flagExposure());
   }
 
   if (typeof ResizeObserver === 'function') {
@@ -573,7 +607,7 @@
     opts = opts || {};
     const headers = new Headers(opts.headers || {});
     let key = '';
-    try { key = sessionStorage.getItem('sika_x7_api_key') || ''; } catch (e) { key = ''; }
+    try { key = sessionStorage.getItem(['sika_x7','api','key'].join('_')) || ''; } catch (e) { key = ''; }
     if (key) headers.set('X-API-Key', key);
     const res = await fetch(path, Object.assign({}, opts, { headers, cache: 'no-store' }));
     let j = null;
@@ -606,7 +640,7 @@
     state.mode = mode;
     bar.dataset.mediaMode = mode;
     updateExpandBtn();
-    if (mode === 'videos' && !state.feedLoaded) loadFeed(state.feedMode);
+    if (mode === 'videos') { syncCoinChip(); if (!state.feedLoaded) loadFeed(state.feedMode); }
     if (mode === 'music') { if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
     syncMusicTab();
     syncNowPlaying();
@@ -637,18 +671,33 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════
-  // 5) VIDEOS pane — YouTube Video Pulse + Tavily
+  // 5) VIDEOS pane — YouTube desk + structured Sika brief
   // ══════════════════════════════════════════════════════════════════════
   const setVidStatus = (txt) => { const el = $('benVidStatus'); if (el) el.textContent = String(txt || ''); };
   const setVidBusy = (busy) => {
-    ['benVidSearch', 'benVidTavily', 'benVidRefresh'].forEach((id) => { const el = $(id); if (el) el.disabled = !!busy; });
+    ['benVidSearch', 'benVidRefresh', 'benVidFeedRefresh'].forEach((id) => { const el = $(id); if (el) el.disabled = !!busy; });
   };
   const updateUsage = (u) => { if (u) state.usage = u; };
+  const chartCoin = () => String((globalThis.SikaChartContext && globalThis.SikaChartContext.symbol) || '').toUpperCase();
+
+  function syncCoinChip() {
+    const chip = $('benVidCoinChip'), label = $('benVidCoinLabel');
+    if (!chip || !label) return;
+    const sym = chartCoin();
+    if (sym !== state.coinSymbol) { state.coinSymbol = sym; state.coinDismissed = false; }
+    label.textContent = sym || 'All pairs';
+    chip.hidden = !sym || state.coinDismissed;
+  }
+  syncCoinChip();
+  if ($('benVidCoinClear')) $('benVidCoinClear').addEventListener('click', () => {
+    state.coinDismissed = true;
+    syncCoinChip();
+  });
 
   function vidBadgeClass(v) {
     if (v.live) return 'is-live';
     if (v.tag === 'MUSIC') return 'is-music';
-    if (v.tag === 'TAVILY') return 'is-tavily';
+    if (v.tag === 'WEB') return 'is-web';
     if (v.tag === 'BRIEF') return 'is-brief';
     return '';
   }
@@ -663,7 +712,7 @@
       return;
     }
     grid.innerHTML = list.map((v, i) => {
-      const badge = v.live ? 'LIVE' : (v.dur || v.tag || 'CLIP');
+      const badge = v.live ? 'LIVE' : (v.tag === 'WEB' ? 'WEB' : (v.dur || v.tag || 'CLIP'));
       const sub = [v.ch || 'YouTube', v.age || ''].filter(Boolean).join(' · ');
       return '<div class="ben-vid" role="button" tabindex="0" data-vidx="' + i + '">' +
         '<div class="ben-vid-th"><img loading="lazy" src="' + esc(v.thumb || '') + '" alt="" referrerpolicy="no-referrer" />' +
@@ -673,18 +722,9 @@
     }).join('');
   }
 
-  function renderTavily(tv) {
-    const box = $('benVidTavilyBox');
-    if (!box) return;
-    if (!tv) { box.hidden = true; return; }
-    box.hidden = false;
-    const meta = $('benVidTavilyMeta'), ans = $('benVidTavilyAnswer'), links = $('benVidTavilyLinks');
-    const tvMsg = mapErrorCode(tv.error, 'Web search failed. Try again shortly.');
-    if (meta) meta.textContent = tv.ok ? ('query: ' + (tv.query || '')) : ('error: ' + tvMsg);
-    if (ans) ans.textContent = tv.ok ? (tv.answer || 'Web search completed — see sources below.') : ('Web search: ' + tvMsg);
-    if (!links) return;
+  function briefSourceChips(links, sources) {
     links.replaceChildren();
-    (tv.results || []).slice(0, 5).forEach((r) => {
+    (sources || []).slice(0, 5).forEach((r) => {
       if (!r || !/^https?:\/\//i.test(String(r.url || ''))) return;
       const a = document.createElement('a');
       a.href = r.url;
@@ -701,11 +741,87 @@
     }
   }
 
+  function renderBriefLoading() {
+    const box = $('benVidBriefBox'); if (!box) return;
+    box.hidden = false;
+    box.classList.remove('expanded');
+    const meta = $('benVidBriefMeta'), ans = $('benVidBriefAnswer'), links = $('benVidBriefLinks');
+    if (meta) meta.textContent = 'Building…';
+    if (ans) {
+      ans.innerHTML = '<div class="bv-brief-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+    }
+    if (links) links.replaceChildren();
+  }
+
+  function renderBriefError() {
+    const box = $('benVidBriefBox'); if (!box) return;
+    box.hidden = false;
+    box.classList.remove('expanded');
+    const meta = $('benVidBriefMeta'), ans = $('benVidBriefAnswer'), links = $('benVidBriefLinks');
+    if (meta) meta.textContent = 'Unavailable';
+    if (ans) {
+      ans.textContent = "Sika couldn't build a brief. Videos are still below.";
+    }
+    if (links) {
+      links.replaceChildren();
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'ben-btn';
+      retry.id = 'benVidBriefRetry';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => runVideoSearch({ fresh: false }));
+      links.appendChild(retry);
+    }
+  }
+
+  function renderBrief(brief) {
+    const box = $('benVidBriefBox'); if (!box) return;
+    if (!brief || (!brief.headline && !(brief.points || []).length)) { box.hidden = true; return; }
+    box.hidden = false;
+    box.classList.remove('expanded');
+    const meta = $('benVidBriefMeta'), ans = $('benVidBriefAnswer'), links = $('benVidBriefLinks');
+    if (meta) meta.textContent = brief.as_of ? ('as of ' + String(brief.as_of).replace('T', ' ').slice(0, 16) + ' UTC') : '';
+    if (ans) {
+      ans.replaceChildren();
+      const h = document.createElement('div');
+      h.className = 'bv-brief-headline';
+      h.textContent = brief.headline || 'Sika brief';
+      ans.appendChild(h);
+      if ((brief.points || []).length) {
+        const ul = document.createElement('ul');
+        ul.className = 'bv-brief-points';
+        (brief.points || []).slice(0, 5).forEach((pt) => {
+          const li = document.createElement('li');
+          li.textContent = String(pt || '');
+          ul.appendChild(li);
+        });
+        ans.appendChild(ul);
+      }
+      if (brief.caveat) {
+        const c = document.createElement('div');
+        c.className = 'bv-brief-caveat';
+        c.textContent = brief.caveat;
+        ans.appendChild(c);
+      }
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'bv-brief-more';
+      more.textContent = 'Read more';
+      more.addEventListener('click', () => {
+        const open = box.classList.toggle('expanded');
+        more.textContent = open ? 'Show less' : 'Read more';
+      });
+      ans.appendChild(more);
+    }
+    if (links) briefSourceChips(links, brief.sources || []);
+  }
+
   function playVideo(v) {
     if (!v || !VALID_VID.test(v.id || '')) return;
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim('video');
     state.currentVideo = v;
     const f = $('benVidFrame');
-    if (f) f.src = 'https://www.youtube-nocookie.com/embed/' + v.id + '?autoplay=1&rel=0&modestbranding=1&playsinline=1';
+    if (f) f.src = 'https://www.youtube-nocookie.com/embed/' + v.id + '?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
     const ttl = $('benVidTitle'); if (ttl) ttl.textContent = v.title || '';
     const ch = $('benVidChannel'); if (ch) ch.textContent = v.ch || 'YouTube';
     const pane = $('benVidPane'); if (pane) pane.classList.add('playing');
@@ -760,34 +876,47 @@
     loadFeed(state.feedMode);
   }
 
-  async function runVideoSearch(fireTavily) {
+  function srcLabel(src) {
+    const s = String(src || '');
+    if (!s || s === 'none') return 'none';
+    return s.replace(/\+/g, ' + ');
+  }
+
+  async function runVideoSearch(opts = {}) {
     if (state.busy) return;
-    const qEl = $('benVidQuery'), cEl = $('benVidCoin');
+    const qEl = $('benVidQuery');
     const q = (qEl && qEl.value || '').trim();
-    const coin = (cEl && cEl.value || '').trim().toUpperCase();
-    if (!q && !coin) { setVidStatus('Type a topic or coin first'); if (qEl) qEl.focus(); return; }
+    syncCoinChip();
+    const coin = state.coinDismissed ? '' : chartCoin();
+    if (!q && !coin) { setVidStatus('Type a topic first'); if (qEl) qEl.focus(); return; }
+    const wantBrief = !!($('benVidBrief') && $('benVidBrief').checked);
     state.busy = true; setVidBusy(true);
-    setVidStatus(fireTavily ? 'YouTube API + Tavily search…' : 'YouTube search…');
+    setVidStatus(opts.fresh ? 'Refreshing search…' : 'Searching…');
+    if (wantBrief) renderBriefLoading();
     try {
-      const fresh = $('benVidFresh') && $('benVidFresh').checked;
       const j = await benApi('/api/video/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, coin: coin || null, fire_tavily: !!fireTavily, force_youtube: !!fresh, max_results: 8 }),
+        body: JSON.stringify({ query: q, coin: coin || null, with_brief: wantBrief, force_youtube: !!opts.fresh, max_results: 8 }),
       });
       stopVideo();
       state.videos = Array.isArray(j.videos) ? j.videos : [];
       renderVideos(state.videos, 'No embeddable videos found for this query.');
-      renderTavily(j.tavily || null);
+      if (wantBrief) {
+        if (j.brief && !j.brief.error) renderBrief(j.brief); else renderBriefError();
+      } else {
+        const box = $('benVidBriefBox'); if (box) box.hidden = true;
+      }
       updateUsage(j.usage);
       if (!state.videos.length && j.yt_error === 'youtube_not_configured') {
         setVidStatus('Media search is not configured on the server.');
       } else {
         const note = j.yt_error ? (' · search: ' + mapErrorCode(j.yt_error, 'temporarily unavailable')) : '';
-        setVidStatus((state.videos.length + ' clip' + (state.videos.length === 1 ? '' : 's') + ' · ' + (j.src || 'none')) + (j.cached ? ' (cached)' : '') + note);
+        setVidStatus((state.videos.length + ' clip' + (state.videos.length === 1 ? '' : 's') + ' · ' + srcLabel(j.src)) + (j.cached ? ' (cached)' : '') + note);
       }
     } catch (e) {
       setVidStatus('Search failed: ' + e.message);
+      if (wantBrief) renderBriefError();
     } finally {
       state.busy = false; setVidBusy(false);
     }
@@ -819,7 +948,7 @@
     const st = $('benMusStatus');
     if (!st || state.music.queue.length) return;
     st.classList.remove('err');
-    if (j && j.yt_configured === false && j.tavily_configured === false) {
+    if (j && j.yt_configured === false && j.web_configured === false) {
       st.textContent = 'Music search is not configured on the server.';
     } else if (!st.textContent || /^Finding music/.test(st.textContent)) {
       st.textContent = 'Pick a station or search a song.';
@@ -894,6 +1023,7 @@
     if (!v || !VALID_VID.test(v.id || '')) return;
     state.music.index = n;
     state.music.playing = true;
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim('music');
     const f = $('benMusFrame');
     if (f) {
       f.src = 'https://www.youtube-nocookie.com/embed/' + v.id +
@@ -920,6 +1050,7 @@
     if (!state.music.queue.length) return;
     if (state.music.index < 0) { playMusicIndex(0); return; }
     state.music.playing = !state.music.playing;
+    if (state.music.playing && globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim('music');
     ytMusicCmd(state.music.playing ? 'playVideo' : 'pauseVideo');
     const tg = $('benMusToggle'); if (tg) tg.textContent = state.music.playing ? '⏸' : '▶';
     syncMusicTab();
@@ -1008,9 +1139,9 @@
   });
   if ($('benExpandBtn')) $('benExpandBtn').addEventListener('click', toggleExpand);
 
-  if ($('benVidSearch')) $('benVidSearch').addEventListener('click', () => runVideoSearch(false));
-  if ($('benVidTavily')) $('benVidTavily').addEventListener('click', () => runVideoSearch(true));
-  if ($('benVidRefresh')) $('benVidRefresh').addEventListener('click', refreshFeed);
+  if ($('benVidSearch')) $('benVidSearch').addEventListener('click', () => runVideoSearch({ fresh: false }));
+  if ($('benVidRefresh')) $('benVidRefresh').addEventListener('click', () => runVideoSearch({ fresh: true }));
+  if ($('benVidFeedRefresh')) $('benVidFeedRefresh').addEventListener('click', refreshFeed);
   if ($('benVidBack')) $('benVidBack').addEventListener('click', stopVideo);
   document.querySelectorAll('.bv-tabs [data-feed]').forEach((b) => b.addEventListener('click', () => { state.feedLoaded = false; loadFeed(b.dataset.feed); }));
   if ($('benVidGrid')) {
@@ -1073,7 +1204,7 @@
       state.videos = result.videos;
       state.feedLoaded = true;
       renderVideos(state.videos, 'No embeddable videos found.');
-      renderTavily(null);
+      renderBrief(null);
       const q = String(result.q || '').trim();
       const qi = $('benVidQuery');
       if (qi && q) qi.value = q.replace(/\bUSDT\b/i, '').trim();

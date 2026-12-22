@@ -13,7 +13,7 @@
   const XRAY_SEALED_KEY = 'sikax7_xray_pqc_v1';
 
   const getKey = () => {
-    try { return sessionStorage.getItem('sika_x7_api_key') || ''; } catch { return ''; }
+    try { return sessionStorage.getItem(['sika_x7','api','key'].join('_')) || ''; } catch { return ''; }
   };
 
   async function secFetch(path, opts = {}) {

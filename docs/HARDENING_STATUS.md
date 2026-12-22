@@ -39,7 +39,15 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [x] Controls match active chart mode: one `Candles | Footprint` switch (SMC and TA remain overlays); Footprint mode hides VOL, MACD, RSI and the legacy Candles style button; deleted the two filler status sentences
 
 ## Phase 3 — `#0b0b0b` dark theme, canvas contrast, flag shader polish
-- [ ] Pending
+- [x] Canonical `#0b0b0b` obsidian ladder in `tokens.css` / `themes.css`: `--well #0b0b0b`, `--bg/--bg1 #121212`, `--bg2 #0e0e0e`, `--bg3 #282828`, `--raised-bg #191919`, `--key-bg/--btn-bg #212121`, `--overlay-bg/--tag #282828`, `--hud rgba(11,11,11,.94)`, `--fg-hi #ededed`, `--fg #c6c6c6`, `--mut #9e9e9e`, `--line rgba(255,255,255,.07)`, `--line-hi rgba(255,255,255,.13)`, `--line-control #737373`; scheme up/down + up-text/dn-text tokens for `tv` / `bn` / `bo`; warm overrides and light AA fallbacks
+- [x] Elevation + low-glow discipline: canonical `--raise` / `--raise-sm` / `--inset-sm` / `--inset` / `--float`; 4px glow removed from brand orb, WEB 3.0 pill, TF badge and primary button; selected controls use well inset + orange LED + near-white label; card colour washes removed from Pulse / SMC / FP / TA / Flag cards (2px top rail kept); chart tokens remain strict 6-digit hex
+- [x] Chart series migration (only saved colours equal to old defaults): EMA 20 `#fbbf24→#f0b54a`, EMA 60 `#fb7185→#e48ad0`, EMA 200 `#a78bfa→#cfd3da`, VWAP `#22c7dd→#38c6e0`, Bollinger `#a78bfa→#a99cf0`, MACD/signal `#6aa5ff`/`#f0b54a`; `EMA_PALETTE` + `LIGHT_COLOR_MAP` updated
+- [x] Canvas contrast & sharpness: SMC Order Blocks use scheme `C.up`/`C.dn` at 0.16 fill + 2px solid edge, FVGs at 0.10 fill + dashed edge, labels `inkOn()`; footprint BA/BAH alpha `(0.07 + share*0.35)*dim`, DELTA/VOL `0.10 + share*0.32`, both sides `#eef0f3`, imbalance text bold `#ffffff` + 2px scheme outer bar, POC gold outline with 0.14 fill, outside-VA text uses `--fg`; DPR cap raised to 2.5 with device-pixel snapping for grid/wicks/body edges; `#lg` sits above `.chart-stage::after` (z-index 4 vs 1)
+- [x] Uniform surfaces: one `--overlay-bg` + `--float` + 44px header style for toast, risk overlay, sheets, tooltip, TA flyout, flag popover, TF menu and PQC sheet; one tab + icon-button style; chat bubbles unified (assistant `--well` + hairline, human 10% accent on `--key-bg`, both shadowless with the prescribed radii); Flag card matches deck-card radius/hairline/elevation while Videos/Music use theme tokens
+- [x] Vendor naming cleanup: one **Search** button + opt-in **Sika brief**; **Sika brief** replaces web-provider labels; **X of Y web lookups used today**; channel/status/tag strings cleaned; model slug/per-message model shown only as **btc_lord**; admin-only speech config copy; no vendor/env names remain in HTML, JS or built bundle
+- [x] Structured Sika brief: `/api/video/search` returns `brief {headline, points[], caveat, sources[{title,url,domain,published}], as_of}` (legacy payload kept); UI renders 13px/1.55 max 70ch, clamped with Read more (no nested scrollbar), skeleton lines, exact error copy + Retry
+- [x] Flag shader: `uExposure` 0.84 dark / 0.80 warm / 1.0 light; pole-pinned 2-layer ~6s wave field; displacement `h0*0.035`; diffuse shade replaces sheen/spec; default `starX 50`, `botX 78`; white chip sheen removed; 30 fps cap, IntersectionObserver pause, context-loss/restore handling and static reduced-motion frame
+- [x] Single audio bus (`SikaAudioBus`): video/music/TTS/mic claim arbitration via YouTube postMessage; video iframe now includes `enablejsapi=1&origin=…`; chat adds Stop (AbortController), 4 suggestions + More, voice-settings popover, source chips, Retry, Jump to latest, `aria-live="polite"` and `visualViewport` keyboard inset
 
 ## Phase 4 — Phone, tablet & landscape
 - [ ] Pending
@@ -247,5 +255,24 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - mobile bottom sheet: peek/half/full fit inside workspace with chart remaining visible (no overflow/overlap)
 - Screenshots: `/tmp/opencode/phase2/final/*.png` (not committed); pre-edit baseline at `/tmp/opencode/phase2/baseline/`.
 
+## Phase 3 implementation notes & evidence
+
+- Files: `src/frontend/styles/tokens.css`, `themes.css`, `components.css`, `layout.css`; `src/frontend/js/tokens.js`, `app.js`, `media.js`, `ta.js`; `src/sika_x7_agent/api/static/sika_x7_ui.html`; `src/sika_x7_agent/video_pulse_tool.py`, `api/app.py`, `error_safety.py`; built assets; tests/docs.
+- Build: `ESBUILD_BIN=… node scripts/build_frontend.mjs` → `app.js 409.1 KB · app.css 184.3 KB · 4 woff2`; built `app.css` still starts with `@layer tokens, base, layout, components, themes;`.
+- Tests:
+  - `uv run pytest -o addopts='' -q --disable-warnings` → **323 passed**
+  - `node --test tests-js/*.test.mjs` → **11 passed** (adds WCAG pair checks for all three schemes on `#0b0b0b`, colour-literal scan and vendor/env string hygiene across HTML/JS/built bundle)
+  - `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → **no leaks**
+  - `bandit -r src -ll -q` → exit 0
+  - `node --check` all frontend modules + built `app.js` → OK
+- Browser matrix (`/tmp/opencode/phase3/final`, CDP): 5 viewports × dark/warm/light, dock closed + Copilot/Videos/Music (**50 states**) plus scheme spot-checks `tv`/`bn`/`bo`, Flag + PQC sheet, EMA 60/200 on:
+  - 0 console errors, 0 CSP violations, 0 horizontal overflow, 0 dock/chart overlap; chart ≥65% at 1366×768+ (68–78%)
+  - dark tokens verified: `--well #0b0b0b`, `--bg #121212`, `--raised-bg #191919`, `--key-bg #212121`, `--overlay-bg #282828`, `--line rgba(255,255,255,.07)`
+  - card backgrounds are flat `rgb(25,25,25)` in dark with `background-image: none` (washes removed); selected SMC label `rgb(237,237,237)`
+  - scheme up/down/text values verified for tv/bn/bo; Bull OB / Bear OB / FVG labels follow scheme
+  - chat bubble computed: assistant `rgb(11,11,11)` + `rgba(255,255,255,.07)` + no shadow; user accent-tinted `--key-bg` + no shadow, prescribed radii
+  - PQC sheet opens in-viewport (330×398); Flag shader reports `webgl`; EMA saved values migrated to `#f0b54a` / `#e48ad0` / `#cfd3da`; `SikaAudioBus` present
+- Screenshots: `/tmp/opencode/phase3/baseline/` (before) and `/tmp/opencode/phase3/final/` (after; not committed).
+
 ## Next gate
-**STOP for owner review before Phase 3.**
+**STOP for owner review before Phase 4–5.**

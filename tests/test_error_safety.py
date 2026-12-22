@@ -162,4 +162,4 @@ def test_ui_shell_has_no_env_var_names_or_raw_error_dumps():
     assert "errTextFromBody" in html
     assert "mapErrorCode" in html
     assert "youtube_not_configured" in html
-    assert "tavily_not_configured" in html
+    assert "web_search_not_configured" in html

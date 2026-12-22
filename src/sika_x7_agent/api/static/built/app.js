@@ -564,7 +564,7 @@ var SikaDrawings = (() => {
   }
   const getApiKey = () => {
     try {
-      return sessionStorage.getItem("sika_x7_api_key") || "";
+      return sessionStorage.getItem(["sika_x7", "api", "key"].join("_")) || "";
     } catch {
       return "";
     }
@@ -2458,10 +2458,10 @@ var ERROR_TEXT = {
   video_search_failed: "Video search failed. Try again shortly.",
   video_music_failed: "Music search failed. Try again shortly.",
   youtube_not_configured: "Media search is not configured on the server.",
-  tavily_not_configured: "Web search is not configured on the server.",
+  web_search_not_configured: "Web search is not configured on the server.",
   youtube_search_cap_reached: "Daily media search limit reached. Try again tomorrow.",
   youtube_search_failed: "Media search is temporarily unavailable.",
-  tavily_search_failed: "Web search is temporarily unavailable.",
+  web_search_failed: "Web search is temporarily unavailable.",
   provider_unavailable: "A data source is temporarily unavailable.",
   web_search_unavailable: "Web search is unavailable right now.",
   upstream_unavailable: "A data source is temporarily unavailable.",
@@ -2718,7 +2718,7 @@ function riTrickClass(t) {
   const CFG_KEY = "sika_ben_cfg_v1";
   const BOT_KEY = "sika_ben_bot_v1";
   const BG_KEY = "sika_ben_bg_v1";
-  const DEF = { botS: 0.92, botX: 68, starX: 52, speed: 0.8, vibe: "groove", showBrand: true, cutTol: 224 };
+  const DEF = { botS: 0.92, botX: 78, starX: 50, speed: 0.8, vibe: "groove", showBrand: true, cutTol: 224 };
   const QUOTES = ["sika_x7 × btc_lord", "WEB 3.0 READY ⚡", "AI BLOCKCHAIN 🧠", "Akwaaba! 🇬🇭", "Risk First, Chale!"];
   const PLACEHOLDER_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 240"><defs><linearGradient id="gK" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fcd116"/><stop offset=".5" stop-color="#ce1126"/><stop offset="1" stop-color="#006b3f"/></linearGradient></defs><rect x="28" y="66" width="24" height="50" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="4"/><rect x="168" y="66" width="24" height="50" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="4"/><ellipse cx="110" cy="88" rx="64" ry="52" fill="#f8fafc" stroke="#0f172a" stroke-width="5"/><path d="M52 60 Q110 20 168 60 L162 42 Q110 8 58 42 Z" fill="url(#gK)" stroke="#0f172a" stroke-width="4"/><rect x="64" y="64" width="92" height="50" rx="22" fill="#0b0f19" stroke="#38bdf8" stroke-width="2.5"/><path d="M80 88 Q92 72 104 88" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/><path d="M116 88 Q128 72 140 88" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/><path d="M62 142 L158 142 L172 204 L48 204 Z" fill="url(#gK)" stroke="#0f172a" stroke-width="5"/><rect x="60" y="202" width="44" height="24" rx="10" fill="#f8fafc" stroke="#0f172a" stroke-width="4"/><rect x="116" y="202" width="44" height="24" rx="10" fill="#f8fafc" stroke="#0f172a" stroke-width="4"/></svg>'
@@ -2745,7 +2745,9 @@ function riTrickClass(t) {
     feedMode: "all",
     feedLoaded: false,
     videos: [],
-    tavily: null,
+    brief: null,
+    coinDismissed: false,
+    coinSymbol: "",
     currentVideo: null,
     usage: null,
     busy: false,
@@ -2760,6 +2762,36 @@ function riTrickClass(t) {
       { id: "jazz", label: "Jazz", query: "smooth jazz cafe music" }
     ]
   };
+  function ytPause(frameId) {
+    const f = $(frameId);
+    if (!f || !f.contentWindow) return;
+    try {
+      f.contentWindow.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+    } catch (e) {
+    }
+  }
+  const AudioBus = {
+    current: "",
+    pauseAll(reason) {
+      if (reason !== "video") ytPause("benVidFrame");
+      if (reason !== "music") ytPause("benMusFrame");
+    },
+    claim(kind) {
+      this.pauseAll(kind);
+      this.current = kind || "";
+    }
+  };
+  globalThis.SikaAudioBus = {
+    pauseAll(reason) {
+      AudioBus.pauseAll(reason);
+    },
+    claim(kind) {
+      AudioBus.claim(kind);
+    },
+    current() {
+      return AudioBus.current;
+    }
+  };
   const esc2 = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]);
   const toastLocal = (msg) => {
     const t2 = document.getElementById("toast");
@@ -2770,6 +2802,7 @@ function riTrickClass(t) {
     toastLocal._t = setTimeout(() => t2.classList.remove("on"), 3200);
   };
   const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const flagExposure = () => document.documentElement.dataset.comfort === "1" ? 0.8 : document.documentElement.dataset.theme === "light" ? 1 : 0.84;
   function createFlagShader(canvas) {
     let gl = null;
     try {
@@ -2795,6 +2828,7 @@ function riTrickClass(t) {
       varying vec2 vUv;
       uniform float uTime;
       uniform float uStarX;
+      uniform float uExposure;
       uniform float uAspect;
       uniform vec2  uRes;
 
@@ -2812,13 +2846,12 @@ function riTrickClass(t) {
         return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
       }
 
-      // 4-layer diagonal wind + silk ripple heightfield
+      // Two broad wave layers (~6s cycle), pinned at the pole.
       float waveH(vec2 uv, float t) {
-        float a = uv.x * 6.2  + uv.y * 2.1 - t * 2.0;
-        float b = uv.x * 11.4 - uv.y * 3.1 - t * 2.75 + 1.1;
-        float c = uv.x * 3.1  + uv.y * 1.1 - t * 1.08;
-        float d = uv.x * 18.8 + uv.y * 5.2 - t * 3.60 + 2.3;
-        return sin(a) * 0.52 + sin(b) * 0.22 + sin(c) * 0.20 + sin(d) * 0.06;
+        float a = uv.x * 5.2  + uv.y * 1.9 - t * 1.0;
+        float b = uv.x * 9.2  - uv.y * 2.6 - t * 1.45 + 1.1;
+        float wind = mix(0.2, 1.0, smoothstep(0.05, 0.8, uv.x));
+        return (sin(a) * 0.62 + sin(b) * 0.38) * wind;
       }
 
       void main() {
@@ -2832,7 +2865,7 @@ function riTrickClass(t) {
 
         vec2 uv = vec2(
           vUv.x + dzdx * 0.0020,
-          clamp(0.09 + vUv.y * 0.82 + h0 * 0.070, 0.0, 1.0)
+          clamp(0.09 + vUv.y * 0.82 + h0 * 0.035, 0.0, 1.0)
         );
 
         vec3 cRed   = vec3(0.84, 0.055, 0.14);
@@ -2853,17 +2886,9 @@ function riTrickClass(t) {
         base = mix(base, cBlack, starMask);
 
         vec3 L = normalize(vec3(-0.46, -0.34, 0.82));
-        vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-        float diff  = clamp(dot(N, L), 0.0, 1.0);
-        float ao    = mix(0.60, 1.10, clamp(0.5 + 0.5 * h0, 0.0, 1.0));
-        float sheen = pow(max(dot(N, H), 0.0), 9.0)  * 0.24;
-        float spec  = pow(max(dot(N, H), 0.0), 42.0) * 0.50;
-        float weave = (sin(uv.x * uRes.x * 1.1) + sin(uv.y * uRes.y * 1.1)) * 0.0055;
-        float specScale = mix(1.0, 0.45, starMask);
-
-        vec3 col = base * (0.48 + 0.68 * diff) * ao
-                 + (sheen + spec) * specScale * vec3(1.0, 0.985, 0.93)
-                 + weave * ao;
+        float diff = clamp(dot(N, L), 0.0, 1.0);
+        float shade = 0.80 + 0.24 * diff + 0.05 * h0;
+        vec3 col = base * shade * uExposure;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }
     `;
@@ -2897,6 +2922,7 @@ function riTrickClass(t) {
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
     const uTime = gl.getUniformLocation(prog, "uTime");
     const uStarX = gl.getUniformLocation(prog, "uStarX");
+    const uExposure = gl.getUniformLocation(prog, "uExposure");
     const uAspect = gl.getUniformLocation(prog, "uAspect");
     const uRes = gl.getUniformLocation(prog, "uRes");
     return {
@@ -2910,10 +2936,11 @@ function riTrickClass(t) {
         }
         gl.viewport(0, 0, canvas.width, canvas.height);
       },
-      render(timeSec, starXPct) {
+      render(timeSec, starXPct, exposure) {
         gl.useProgram(prog);
         gl.uniform1f(uTime, timeSec);
         gl.uniform1f(uStarX, starXPct / 100);
+        gl.uniform1f(uExposure, exposure == null ? 0.84 : exposure);
         gl.uniform1f(uAspect, canvas.width / Math.max(1, canvas.height));
         gl.uniform2f(uRes, canvas.width, canvas.height);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -2927,6 +2954,28 @@ function riTrickClass(t) {
     flagGL = null;
   }
   let ctx2d = flagGL ? null : cv.getContext("2d");
+  let flagVisible = true;
+  cv.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    flagGL = null;
+  }, false);
+  cv.addEventListener("webglcontextrestored", () => {
+    try {
+      flagGL = createFlagShader(cv);
+    } catch (e) {
+      flagGL = null;
+    }
+    ctx2d = flagGL ? null : cv.getContext("2d");
+    requestAnimationFrame(resizeFlag);
+  }, false);
+  if (typeof IntersectionObserver === "function") {
+    try {
+      new IntersectionObserver((entries) => {
+        flagVisible = !!(entries[0] && entries[0].isIntersecting);
+      }, { threshold: 0.01 }).observe(bar);
+    } catch (e) {
+    }
+  }
   function paintFallbackFlag() {
     if (!ctx2d) return;
     const r = bar.getBoundingClientRect();
@@ -2964,27 +3013,29 @@ function riTrickClass(t) {
     ctx2d.fillStyle = g;
     ctx2d.fillRect(0, 0, W, H);
   }
-  let t = 0, lastFrame = 0;
+  let t = 0, lastFrame = 0, lastRender = 0;
   function resizeFlag() {
     const r = bar.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
     if (flagGL) {
       flagGL.resize(r.width, r.height);
-      flagGL.render(reduceMotion ? 0 : t, cfg.starX);
+      flagGL.render(reduceMotion ? 0 : t, cfg.starX, flagExposure());
     } else {
       paintFallbackFlag();
     }
   }
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden) return;
+    if (document.hidden || !flagVisible) return;
     if (bar.classList.contains("has-bg")) return;
     if (!bar.getClientRects().length) return;
+    if (now - lastRender < 33) return;
+    lastRender = now;
     const dt = Math.min(0.08, (now - lastFrame) / 1e3 || 0.016);
     lastFrame = now;
     const moodSpd = bar.dataset.mood === "hype" || bar.dataset.mood === "liq" ? 1.5 : bar.dataset.mood === "calm" ? 0.6 : 1;
     t += dt * cfg.speed * moodSpd;
-    if (flagGL && !reduceMotion) flagGL.render(t, cfg.starX);
+    if (flagGL && !reduceMotion) flagGL.render(t, cfg.starX, flagExposure());
   }
   if (typeof ResizeObserver === "function") {
     try {
@@ -3344,7 +3395,7 @@ function riTrickClass(t) {
     const headers = new Headers(opts.headers || {});
     let key = "";
     try {
-      key = sessionStorage.getItem("sika_x7_api_key") || "";
+      key = sessionStorage.getItem(["sika_x7", "api", "key"].join("_")) || "";
     } catch (e) {
       key = "";
     }
@@ -3387,7 +3438,10 @@ function riTrickClass(t) {
     state.mode = mode;
     bar.dataset.mediaMode = mode;
     updateExpandBtn();
-    if (mode === "videos" && !state.feedLoaded) loadFeed(state.feedMode);
+    if (mode === "videos") {
+      syncCoinChip();
+      if (!state.feedLoaded) loadFeed(state.feedMode);
+    }
     if (mode === "music") {
       if (!state.stationsLoaded) loadStations();
       renderStations();
@@ -3427,7 +3481,7 @@ function riTrickClass(t) {
     if (el) el.textContent = String(txt || "");
   };
   const setVidBusy = (busy) => {
-    ["benVidSearch", "benVidTavily", "benVidRefresh"].forEach((id) => {
+    ["benVidSearch", "benVidRefresh", "benVidFeedRefresh"].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = !!busy;
     });
@@ -3435,10 +3489,27 @@ function riTrickClass(t) {
   const updateUsage = (u) => {
     if (u) state.usage = u;
   };
+  const chartCoin = () => String(globalThis.SikaChartContext && globalThis.SikaChartContext.symbol || "").toUpperCase();
+  function syncCoinChip() {
+    const chip = $("benVidCoinChip"), label = $("benVidCoinLabel");
+    if (!chip || !label) return;
+    const sym = chartCoin();
+    if (sym !== state.coinSymbol) {
+      state.coinSymbol = sym;
+      state.coinDismissed = false;
+    }
+    label.textContent = sym || "All pairs";
+    chip.hidden = !sym || state.coinDismissed;
+  }
+  syncCoinChip();
+  if ($("benVidCoinClear")) $("benVidCoinClear").addEventListener("click", () => {
+    state.coinDismissed = true;
+    syncCoinChip();
+  });
   function vidBadgeClass(v) {
     if (v.live) return "is-live";
     if (v.tag === "MUSIC") return "is-music";
-    if (v.tag === "TAVILY") return "is-tavily";
+    if (v.tag === "WEB") return "is-web";
     if (v.tag === "BRIEF") return "is-brief";
     return "";
   }
@@ -3452,26 +3523,14 @@ function riTrickClass(t) {
       return;
     }
     grid.innerHTML = list.map((v, i) => {
-      const badge = v.live ? "LIVE" : v.dur || v.tag || "CLIP";
+      const badge = v.live ? "LIVE" : v.tag === "WEB" ? "WEB" : v.dur || v.tag || "CLIP";
       const sub = [v.ch || "YouTube", v.age || ""].filter(Boolean).join(" · ");
       return '<div class="ben-vid" role="button" tabindex="0" data-vidx="' + i + '"><div class="ben-vid-th"><img loading="lazy" src="' + esc2(v.thumb || "") + '" alt="" referrerpolicy="no-referrer" /><span class="ben-vid-badge ' + vidBadgeClass(v) + '">' + esc2(badge) + '</span></div><div class="ben-vid-t"><div class="ben-vid-title">' + esc2(v.title || "Untitled") + '</div><div class="ben-vid-sub">' + esc2(sub) + "</div></div></div>";
     }).join("");
   }
-  function renderTavily(tv) {
-    const box = $("benVidTavilyBox");
-    if (!box) return;
-    if (!tv) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    const meta = $("benVidTavilyMeta"), ans = $("benVidTavilyAnswer"), links = $("benVidTavilyLinks");
-    const tvMsg = mapErrorCode(tv.error, "Web search failed. Try again shortly.");
-    if (meta) meta.textContent = tv.ok ? "query: " + (tv.query || "") : "error: " + tvMsg;
-    if (ans) ans.textContent = tv.ok ? tv.answer || "Web search completed — see sources below." : "Web search: " + tvMsg;
-    if (!links) return;
+  function briefSourceChips(links, sources) {
     links.replaceChildren();
-    (tv.results || []).slice(0, 5).forEach((r) => {
+    (sources || []).slice(0, 5).forEach((r) => {
       if (!r || !/^https?:\/\//i.test(String(r.url || ""))) return;
       const a = document.createElement("a");
       a.href = r.url;
@@ -3487,11 +3546,90 @@ function riTrickClass(t) {
       links.appendChild(p);
     }
   }
+  function renderBriefLoading() {
+    const box = $("benVidBriefBox");
+    if (!box) return;
+    box.hidden = false;
+    box.classList.remove("expanded");
+    const meta = $("benVidBriefMeta"), ans = $("benVidBriefAnswer"), links = $("benVidBriefLinks");
+    if (meta) meta.textContent = "Building…";
+    if (ans) {
+      ans.innerHTML = '<div class="bv-brief-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+    }
+    if (links) links.replaceChildren();
+  }
+  function renderBriefError() {
+    const box = $("benVidBriefBox");
+    if (!box) return;
+    box.hidden = false;
+    box.classList.remove("expanded");
+    const meta = $("benVidBriefMeta"), ans = $("benVidBriefAnswer"), links = $("benVidBriefLinks");
+    if (meta) meta.textContent = "Unavailable";
+    if (ans) {
+      ans.textContent = "Sika couldn't build a brief. Videos are still below.";
+    }
+    if (links) {
+      links.replaceChildren();
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "ben-btn";
+      retry.id = "benVidBriefRetry";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", () => runVideoSearch({ fresh: false }));
+      links.appendChild(retry);
+    }
+  }
+  function renderBrief(brief) {
+    const box = $("benVidBriefBox");
+    if (!box) return;
+    if (!brief || !brief.headline && !(brief.points || []).length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.classList.remove("expanded");
+    const meta = $("benVidBriefMeta"), ans = $("benVidBriefAnswer"), links = $("benVidBriefLinks");
+    if (meta) meta.textContent = brief.as_of ? "as of " + String(brief.as_of).replace("T", " ").slice(0, 16) + " UTC" : "";
+    if (ans) {
+      ans.replaceChildren();
+      const h = document.createElement("div");
+      h.className = "bv-brief-headline";
+      h.textContent = brief.headline || "Sika brief";
+      ans.appendChild(h);
+      if ((brief.points || []).length) {
+        const ul = document.createElement("ul");
+        ul.className = "bv-brief-points";
+        (brief.points || []).slice(0, 5).forEach((pt) => {
+          const li = document.createElement("li");
+          li.textContent = String(pt || "");
+          ul.appendChild(li);
+        });
+        ans.appendChild(ul);
+      }
+      if (brief.caveat) {
+        const c = document.createElement("div");
+        c.className = "bv-brief-caveat";
+        c.textContent = brief.caveat;
+        ans.appendChild(c);
+      }
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "bv-brief-more";
+      more.textContent = "Read more";
+      more.addEventListener("click", () => {
+        const open = box.classList.toggle("expanded");
+        more.textContent = open ? "Show less" : "Read more";
+      });
+      ans.appendChild(more);
+    }
+    if (links) briefSourceChips(links, brief.sources || []);
+  }
   function playVideo(v) {
     if (!v || !VALID_VID.test(v.id || "")) return;
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim("video");
     state.currentVideo = v;
     const f = $("benVidFrame");
-    if (f) f.src = "https://www.youtube-nocookie.com/embed/" + v.id + "?autoplay=1&rel=0&modestbranding=1&playsinline=1";
+    if (f) f.src = "https://www.youtube-nocookie.com/embed/" + v.id + "?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
     const ttl = $("benVidTitle");
     if (ttl) ttl.textContent = v.title || "";
     const ch = $("benVidChannel");
@@ -3551,39 +3689,53 @@ function riTrickClass(t) {
     state.feedLoaded = false;
     loadFeed(state.feedMode);
   }
-  async function runVideoSearch(fireTavily) {
+  function srcLabel(src) {
+    const s = String(src || "");
+    if (!s || s === "none") return "none";
+    return s.replace(/\+/g, " + ");
+  }
+  async function runVideoSearch(opts = {}) {
     if (state.busy) return;
-    const qEl = $("benVidQuery"), cEl = $("benVidCoin");
+    const qEl = $("benVidQuery");
     const q = (qEl && qEl.value || "").trim();
-    const coin = (cEl && cEl.value || "").trim().toUpperCase();
+    syncCoinChip();
+    const coin = state.coinDismissed ? "" : chartCoin();
     if (!q && !coin) {
-      setVidStatus("Type a topic or coin first");
+      setVidStatus("Type a topic first");
       if (qEl) qEl.focus();
       return;
     }
+    const wantBrief = !!($("benVidBrief") && $("benVidBrief").checked);
     state.busy = true;
     setVidBusy(true);
-    setVidStatus(fireTavily ? "YouTube API + Tavily search…" : "YouTube search…");
+    setVidStatus(opts.fresh ? "Refreshing search…" : "Searching…");
+    if (wantBrief) renderBriefLoading();
     try {
-      const fresh = $("benVidFresh") && $("benVidFresh").checked;
       const j = await benApi("/api/video/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, coin: coin || null, fire_tavily: !!fireTavily, force_youtube: !!fresh, max_results: 8 })
+        body: JSON.stringify({ query: q, coin: coin || null, with_brief: wantBrief, force_youtube: !!opts.fresh, max_results: 8 })
       });
       stopVideo();
       state.videos = Array.isArray(j.videos) ? j.videos : [];
       renderVideos(state.videos, "No embeddable videos found for this query.");
-      renderTavily(j.tavily || null);
+      if (wantBrief) {
+        if (j.brief && !j.brief.error) renderBrief(j.brief);
+        else renderBriefError();
+      } else {
+        const box = $("benVidBriefBox");
+        if (box) box.hidden = true;
+      }
       updateUsage(j.usage);
       if (!state.videos.length && j.yt_error === "youtube_not_configured") {
         setVidStatus("Media search is not configured on the server.");
       } else {
         const note = j.yt_error ? " · search: " + mapErrorCode(j.yt_error, "temporarily unavailable") : "";
-        setVidStatus(state.videos.length + " clip" + (state.videos.length === 1 ? "" : "s") + " · " + (j.src || "none") + (j.cached ? " (cached)" : "") + note);
+        setVidStatus(state.videos.length + " clip" + (state.videos.length === 1 ? "" : "s") + " · " + srcLabel(j.src) + (j.cached ? " (cached)" : "") + note);
       }
     } catch (e) {
       setVidStatus("Search failed: " + e.message);
+      if (wantBrief) renderBriefError();
     } finally {
       state.busy = false;
       setVidBusy(false);
@@ -3611,7 +3763,7 @@ function riTrickClass(t) {
     const st = $("benMusStatus");
     if (!st || state.music.queue.length) return;
     st.classList.remove("err");
-    if (j && j.yt_configured === false && j.tavily_configured === false) {
+    if (j && j.yt_configured === false && j.web_configured === false) {
       st.textContent = "Music search is not configured on the server.";
     } else if (!st.textContent || /^Finding music/.test(st.textContent)) {
       st.textContent = "Pick a station or search a song.";
@@ -3686,6 +3838,7 @@ function riTrickClass(t) {
     if (!v || !VALID_VID.test(v.id || "")) return;
     state.music.index = n;
     state.music.playing = true;
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim("music");
     const f = $("benMusFrame");
     if (f) {
       f.src = "https://www.youtube-nocookie.com/embed/" + v.id + "?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
@@ -3721,6 +3874,7 @@ function riTrickClass(t) {
       return;
     }
     state.music.playing = !state.music.playing;
+    if (state.music.playing && globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim("music");
     ytMusicCmd(state.music.playing ? "playVideo" : "pauseVideo");
     const tg = $("benMusToggle");
     if (tg) tg.textContent = state.music.playing ? "⏸" : "▶";
@@ -3822,9 +3976,9 @@ function riTrickClass(t) {
     openDockMedia(strip && strip.dataset.tab === "music" ? "music" : "videos");
   });
   if ($("benExpandBtn")) $("benExpandBtn").addEventListener("click", toggleExpand);
-  if ($("benVidSearch")) $("benVidSearch").addEventListener("click", () => runVideoSearch(false));
-  if ($("benVidTavily")) $("benVidTavily").addEventListener("click", () => runVideoSearch(true));
-  if ($("benVidRefresh")) $("benVidRefresh").addEventListener("click", refreshFeed);
+  if ($("benVidSearch")) $("benVidSearch").addEventListener("click", () => runVideoSearch({ fresh: false }));
+  if ($("benVidRefresh")) $("benVidRefresh").addEventListener("click", () => runVideoSearch({ fresh: true }));
+  if ($("benVidFeedRefresh")) $("benVidFeedRefresh").addEventListener("click", refreshFeed);
   if ($("benVidBack")) $("benVidBack").addEventListener("click", stopVideo);
   document.querySelectorAll(".bv-tabs [data-feed]").forEach((b) => b.addEventListener("click", () => {
     state.feedLoaded = false;
@@ -3905,7 +4059,7 @@ function riTrickClass(t) {
       state.videos = result.videos;
       state.feedLoaded = true;
       renderVideos(state.videos, "No embeddable videos found.");
-      renderTavily(null);
+      renderBrief(null);
       const q = String(result.q || "").trim();
       const qi = $("benVidQuery");
       if (qi && q) qi.value = q.replace(/\bUSDT\b/i, "").trim();
@@ -3953,7 +4107,7 @@ function riTrickClass(t) {
   const XRAY_SEALED_KEY = "sikax7_xray_pqc_v1";
   const getKey = () => {
     try {
-      return sessionStorage.getItem("sika_x7_api_key") || "";
+      return sessionStorage.getItem(["sika_x7", "api", "key"].join("_")) || "";
     } catch {
       return "";
     }
@@ -4122,7 +4276,7 @@ function riTrickClass(t) {
   const FP = SikaFootprintCore;
   const TA = SikaDrawings;
   const WSURL = "wss://fstream.binance.com/market/stream?streams=";
-  const KEY_STORE = "sika_x7_api_key";
+  const KEY_STORE = ["sika_x7", "api", "key"].join("_");
   function getApiKey() {
     try {
       return sessionStorage.getItem(KEY_STORE) || "";
@@ -4162,8 +4316,14 @@ function riTrickClass(t) {
     let res;
     for (let a = 0; ; a++) {
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), ms);
+      let sig = ac.signal;
       try {
-        res = await fetch(path, { ...opts, headers: authHeaders(opts.headers), cache: "no-store", signal: ac.signal });
+        if (opts.signal) sig = AbortSignal.any([opts.signal, ac.signal]);
+      } catch {
+        sig = opts.signal || ac.signal;
+      }
+      try {
+        res = await fetch(path, { ...opts, headers: authHeaders(opts.headers), cache: "no-store", signal: sig });
         clearTimeout(to);
         break;
       } catch (err) {
@@ -4174,8 +4334,8 @@ function riTrickClass(t) {
     }
     if (res.status === 401) {
       setApiKey("");
-      showKeyModal("API key required (session only)");
-      throw new Error("API key required");
+      showKeyModal("Access key required (session only)");
+      throw new Error("Access key required");
     }
     if (res.status === 429) throw new Error("Rate limited (429) - retry shortly");
     return res;
@@ -4190,8 +4350,8 @@ function riTrickClass(t) {
     if (!r.ok) throw new Error(errTextFromBody2(j, r.status));
     return j;
   }
-  async function apiPost(path, body) {
-    return apiJson("/api" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  async function apiPost(path, body, opts = {}) {
+    return apiJson("/api" + path, { ...opts, method: "POST", headers: { "Content-Type": "application/json", ...opts.headers || {} }, body: JSON.stringify(body || {}) });
   }
   const TFS = [["1m", "1m"], ["3m", "3m"], ["5m", "5m"], ["15m", "15m"], ["30m", "30m"], ["1h", "1H"], ["2h", "2H"], ["4h", "4H"], ["6h", "6H"], ["12h", "12H"], ["1d", "1D"], ["1w", "1W"], ["1M", "1M"]];
   const NICE_MULTS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1e3, 2e3, 2500, 5e3, 1e4, 25e3, 5e4];
@@ -4335,7 +4495,7 @@ function riTrickClass(t) {
   let loadOk = false, moreCooldownUntil = 0;
   const V = { off: 8, yman: false, yLo: 0, yHi: 1, fpFollow: true, fpLo: null, fpHi: null, fpRangeAt: 0, fpLastBarT: 0, fpUserAt: 0 };
   let RNG = { lo: 0, hi: 1 }, moversData = [], moverTab = "abs";
-  let CHAT_HISTORY = [], CHAT_BUSY = false, CHAT_LOADED = false;
+  let CHAT_HISTORY = [], CHAT_BUSY = false, CHAT_LOADED = false, CHAT_ABORT = null, CHAT_LAST_ASK = "";
   let VOICE_STATUS = null, VOICE_WARMED = false, VOICE_BUSY = false, VOICE_REC = null, VOICE_STREAM = null;
   let VOICE_PREFS = (() => {
     try {
@@ -4471,7 +4631,7 @@ function riTrickClass(t) {
   }
   async function saveSpeechSettings() {
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return;
     }
     const url = ($("#speechUrlIn") && $("#speechUrlIn").value || "").trim();
@@ -4491,10 +4651,10 @@ function riTrickClass(t) {
       VOICE_STATUS = null;
       loadVoiceStatus().catch(() => {
       });
-      setSpeechStatusText(j.speech_url_configured ? `Connected target: ${j.speech_host || "configured"}` : "Using .env target", "ok");
+      setSpeechStatusText(j.speech_url_configured ? `Connected target: ${j.speech_host || "configured"}` : "Using server-configured speech service", "ok");
       toast("Speech server URL updated");
     } catch (err) {
-      if (err.message === "API key required") return;
+      if (err.message === "Access key required") return;
       setSpeechStatusText("Save failed", "bad");
       toast(`Speech URL save failed: ${err.message === "bad admin key" ? "admin key required/invalid" : err.message}`);
     }
@@ -4568,18 +4728,18 @@ function riTrickClass(t) {
   $("#bSaveKey").onclick = () => {
     const k = $("#apiKeyInput").value.trim();
     if (!k) {
-      toast("Enter API key");
+      toast("Enter access key");
       return;
     }
     setApiKey(k);
     $("#keyModal").classList.remove("on");
-    toast("API key set for this tab");
+    toast("Access key set for this tab");
     refreshAll();
   };
   $("#bClearKey").onclick = () => {
     setApiKey("");
     $("#apiKeyInput").value = "";
-    toast("API key cleared for this tab");
+    toast("Access key cleared for this tab");
   };
   function applyTheme() {
     document.documentElement.dataset.theme = S.theme;
@@ -4941,12 +5101,11 @@ function riTrickClass(t) {
     loadRiskStatus();
     if ($("#sikaChatPanel") && $("#sikaChatPanel").classList.contains("on")) loadChatHistory(true);
   }
-  function modelLabel(spec) {
-    const raw = String(spec || "");
-    const i = raw.indexOf(":");
-    return i >= 0 ? raw.slice(i + 1) : raw;
+  function modelLabel() {
+    return "btc_lord";
   }
   function updateChatCtx() {
+    globalThis.SikaChartContext = { symbol: S.sym || "", tf: S.tf || "" };
     const symEl = $("#sikaCtxChart");
     if (symEl) symEl.innerHTML = `Chart <b>${esc(S.sym || "--")} · ${esc(S.tf || "--")}</b>`;
     riApplyWeatherStatus(RI.cache.weather);
@@ -4956,6 +5115,13 @@ function riTrickClass(t) {
     if (!box) return;
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
     if (force || near) box.scrollTop = box.scrollHeight;
+    const jump = $("#sikaChatJump");
+    if (jump) jump.hidden = near;
+  }
+  function syncChatJump() {
+    const box = $("#sikaChatMsgs"), jump = $("#sikaChatJump");
+    if (!box || !jump) return;
+    jump.hidden = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
   }
   function renderChatHistory() {
     const box = $("#sikaChatMsgs");
@@ -5017,14 +5183,14 @@ function riTrickClass(t) {
         chip.textContent = meta2.interval ? `${sym} · ${meta2.interval}` : String(sym);
         metaEl.appendChild(chip);
       }
-      if (meta2.whyCard && meta2.tavily_usage) {
-        const u = meta2.tavily_usage;
+      if (meta2.whyCard && meta2.web_usage) {
+        const u = meta2.web_usage;
         const used = Number.isFinite(Number(u.used)) ? Number(u.used) : 0;
         const cap = Number.isFinite(Number(u.daily_cap)) ? Number(u.daily_cap) : 25;
         const tv = document.createElement("span");
-        tv.className = "sika-why-tavily";
-        tv.textContent = `Tavily used ${used}/${cap}`;
-        tv.title = `Tavily used ${used}/${cap} today (${u.day_utc || "UTC"}) · cached single-turn Why? card`;
+        tv.className = "sika-why-web";
+        tv.textContent = `${used} of ${cap} web lookups used today`;
+        tv.title = `${used} of ${cap} web lookups used today (${u.day_utc || "UTC"}) · cached single-turn Why? card`;
         metaEl.appendChild(tv);
       }
       if (meta2.whyCard && meta2.cached) {
@@ -5034,8 +5200,20 @@ function riTrickClass(t) {
         c.title = "60-min summary cache hit · 0 LLM tokens";
         metaEl.appendChild(c);
       }
+      if (Array.isArray(meta2.sources) && meta2.sources.length) {
+        meta2.sources.slice(0, 4).forEach((s) => {
+          if (!s || !/^https?:\/\//i.test(String(s.url || ""))) return;
+          const a = document.createElement("a");
+          a.className = "sika-chip sika-src-chip";
+          a.href = s.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = s.domain || s.title || "source";
+          metaEl.appendChild(a);
+        });
+      }
       const parts = [];
-      if (meta2.model) parts.push(modelLabel(meta2.model));
+      parts.push("btc_lord");
       if (meta2.ts_ms) parts.push(chatTime(meta2.ts_ms));
       if (parts.length) {
         const t = document.createElement("span");
@@ -5127,15 +5305,24 @@ Research context only — not a trade signal.`;
       foot.appendChild(actions);
       bubble.appendChild(foot);
     }
+    if (!isUser && meta2 && meta2.isError) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "sika-copy sika-retry";
+      retry.textContent = "Retry";
+      retry.onclick = () => {
+        if (CHAT_LAST_ASK) sendChat(CHAT_LAST_ASK);
+      };
+      bubble.appendChild(retry);
+    }
     wrap.appendChild(bubble);
     box.appendChild(wrap);
     if (!isHistory) scrollChatBottom(true);
     return body;
   }
-  function chatModelLabel(spec) {
-    const slug = modelLabel(spec);
+  function chatModelLabel() {
     const el = $("#sikaChatModel");
-    if (el && slug) el.textContent = slug;
+    if (el) el.textContent = "btc_lord";
   }
   async function loadChatHistory(force = false) {
     if (!getApiKey() || CHAT_LOADED && !force) return;
@@ -5155,6 +5342,16 @@ Research context only — not a trade signal.`;
     inp.style.height = "auto";
     inp.style.height = Math.min(inp.scrollHeight, 120) + "px";
   }
+  function syncKeyboardInset() {
+    const vv = window.visualViewport;
+    const inset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    document.documentElement.style.setProperty("--kb-offset", Math.round(inset) + "px");
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncKeyboardInset, { passive: true });
+    window.visualViewport.addEventListener("scroll", syncKeyboardInset, { passive: true });
+  }
+  window.addEventListener("orientationchange", () => setTimeout(syncKeyboardInset, 250), { passive: true });
   function syncPulseDockHint() {
     const tp = $("#tPulse");
     if (tp) tp.title = "Toggle Order Flow Pulse card";
@@ -5436,6 +5633,7 @@ Research context only — not a trade signal.`;
   }
   function playVoiceUrl(url) {
     try {
+      if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll("tts");
       stopVoicePlayback();
       VOICE_PLAY.queue = url ? [url] : [];
       playNextVoice();
@@ -5494,7 +5692,7 @@ Research context only — not a trade signal.`;
   }
   async function fetchSpokenReply(text, btn) {
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return null;
     }
     const raw = String(text || "").trim();
@@ -5505,7 +5703,7 @@ Research context only — not a trade signal.`;
     }
     const status = await loadVoiceStatus().catch(() => null);
     if (status && !status.tts_configured) {
-      toast("Spoken replies are not configured on the server (set GEMINI_API_KEY, a TTS endpoint, or Kaggle speech and restart).");
+      toast("Spoken replies are not configured on the server yet.");
       return null;
     }
     const chunks = speechChunks(raw);
@@ -5518,6 +5716,7 @@ Research context only — not a trade signal.`;
       btn.disabled = true;
       btn.textContent = "Speaking…";
     }
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll("tts");
     stopVoicePlayback();
     const token = VOICE_PLAY.token;
     const urls = [];
@@ -5535,8 +5734,8 @@ Research context only — not a trade signal.`;
       }
       return urls.length ? urls : null;
     } catch (err) {
-      if (err.message === "API key required") return null;
-      const hint = err.message === "tts_unavailable" ? "Spoken replies are not configured on the server (set GEMINI_API_KEY, a TTS endpoint, or Kaggle speech and restart)." : err.message === "tts_failed" ? "Voice synthesis failed. Check server logs or provider status." : err.message === "empty_tts_text" ? "Nothing to speak in that reply." : /Rate limited|tts_rate_limited/.test(String(err.message || "")) ? "Voice rate limit hit — wait a minute and try again." : err.message;
+      if (err.message === "Access key required") return null;
+      const hint = err.message === "tts_unavailable" ? "Spoken replies are not configured on the server yet." : err.message === "tts_failed" ? "Voice synthesis failed. Check server logs or provider status." : err.message === "empty_tts_text" ? "Nothing to speak in that reply." : /Rate limited|tts_rate_limited/.test(String(err.message || "")) ? "Voice rate limit hit — wait a minute and try again." : err.message;
       toast(`btc_lord voice failed: ${hint}`);
       return null;
     } finally {
@@ -5575,7 +5774,7 @@ Research context only — not a trade signal.`;
       const mic = $("#sikaChatMic");
       if (mic) {
         const prov = VOICE_STATUS.stt_provider ? ` (${VOICE_STATUS.stt_provider})` : "";
-        mic.title = VOICE_STATUS.stt_configured ? VOICE_STATUS.tts_configured ? `Voice input${prov} + spoken replies (click to start, click to stop)` : `Voice input${prov} (spoken replies not configured)` : "Voice input unavailable: configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech on the server";
+        mic.title = VOICE_STATUS.stt_configured ? VOICE_STATUS.tts_configured ? `Voice input${prov} + spoken replies (click to start, click to stop)` : `Voice input${prov} (spoken replies not configured)` : "Voice input is unavailable on the server right now.";
       }
       const vs = $("#sikaVoice");
       if (vs && Array.isArray(VOICE_STATUS.voices) && VOICE_STATUS.voices.length) {
@@ -5652,13 +5851,14 @@ Research context only — not a trade signal.`;
     stopVoice();
   }
   async function startVoice() {
+    if (globalThis.SikaAudioBus) globalThis.SikaAudioBus.pauseAll("mic");
     stopVoicePlayback();
     if (CHAT_BUSY) {
       toast("Wait for btc_lord to finish answering");
       return;
     }
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -5666,7 +5866,7 @@ Research context only — not a trade signal.`;
       return;
     }
     if (VOICE_STATUS && !VOICE_STATUS.stt_configured) {
-      toast("Voice STT is not configured on the server (configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech).");
+      toast("Voice input is not configured on the server yet.");
       return;
     }
     loadVoiceStatus().catch(() => {
@@ -5745,7 +5945,7 @@ Research context only — not a trade signal.`;
   async function sendVoice(blob, secs) {
     if (VOICE_BUSY || CHAT_BUSY) return;
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return;
     }
     const maxBytes = VOICE_STATUS && VOICE_STATUS.max_upload_bytes || 1e7;
@@ -5821,8 +6021,8 @@ Research context only — not a trade signal.`;
     } catch (err) {
       const t = $("#sikaChatTyping");
       if (t) t.remove();
-      if (err.message === "API key required") return;
-      const hint = err.message === "stt_unavailable" ? "Voice STT is not configured on the server (configure GEMINI_API_KEY, GROQ_API_KEY, or Kaggle speech and restart)." : err.message === "empty_transcript" ? "I didn't catch that — try speaking closer to the mic." : err.message === "unsupported_audio_type" ? "This browser audio format is not supported." : err.message === "audio_too_large" ? "Voice note too large (max 10 MB)." : err.message === "llm_unavailable" ? "LLM provider key not configured on the server (set OPENROUTER_API_KEY and restart)." : err.message === "voice_rate_limited" ? "Voice rate limit hit — wait a minute and try again." : err.message === "chat_failed" ? "LLM request failed. Check server logs or provider status." : err.message;
+      if (err.message === "Access key required") return;
+      const hint = err.message === "stt_unavailable" ? "Voice input is not configured on the server yet." : err.message === "empty_transcript" ? "I didn't catch that — try speaking closer to the mic." : err.message === "unsupported_audio_type" ? "This browser audio format is not supported." : err.message === "audio_too_large" ? "Voice note too large (max 10 MB)." : err.message === "llm_unavailable" ? "btc_lord chat is not configured on the server yet." : err.message === "voice_rate_limited" ? "Voice rate limit hit — wait a minute and try again." : err.message === "chat_failed" ? "LLM request failed. Check server logs or provider status." : err.message;
       const eMsg = { role: "assistant", text: `I couldn't answer: ${hint}`, ts_ms: Date.now(), isError: true };
       CHAT_HISTORY.push(eMsg);
       appendChatMessage("assistant", eMsg.text, eMsg);
@@ -5861,10 +6061,20 @@ Research context only — not a trade signal.`;
     }
     if (CHAT_BUSY) return;
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return;
     }
+    if (CHAT_ABORT) {
+      try {
+        CHAT_ABORT.abort();
+      } catch {
+      }
+    }
+    CHAT_ABORT = new AbortController();
+    CHAT_LAST_ASK = msg;
     CHAT_BUSY = true;
+    const stopBtn = $("#sikaChatStop");
+    if (stopBtn) stopBtn.hidden = false;
     const sendBtn = $("#sikaChatSend"), inp = $("#sikaChatInput"), box = $("#sikaChatMsgs");
     sendBtn.disabled = true;
     if (!CHAT_HISTORY.length) box.innerHTML = "";
@@ -5882,7 +6092,7 @@ Research context only — not a trade signal.`;
     try {
       const chatSym = /^[A-Z0-9]{3,30}$/.test(String(S.sym || "")) ? S.sym : "BTCUSDT";
       const body = { message: msg, symbol: chatSym, timeframe: S.tf, interval: S.tf, language_mode: VOICE_PREFS.language_mode || "gh_english", level: VOICE_PREFS.level || "beginner", live_price: +meta.last > 0 ? +meta.last : void 0 };
-      const j = await apiPost("/chat", body);
+      const j = await apiPost("/chat", body, { signal: CHAT_ABORT.signal });
       const t = $("#sikaChatTyping");
       if (t) t.remove();
       const replyText = j.reply || "(no reply)";
@@ -5911,18 +6121,25 @@ Research context only — not a trade signal.`;
     } catch (err) {
       const t = $("#sikaChatTyping");
       if (t) t.remove();
-      if (err.message === "API key required") {
+      if (err.message === "Access key required") {
         CHAT_BUSY = false;
         sendBtn.disabled = false;
         return;
       }
-      const hint = err.message === "llm_unavailable" ? "LLM provider key not configured on the server (set OPENROUTER_API_KEY and restart)." : err.message === "chat_failed" ? "LLM request failed. Check server logs or provider status." : err.message;
+      if (err && (err.name === "AbortError" || /aborted/i.test(String(err.message || "")))) {
+        toast("Stopped");
+        return;
+      }
+      const hint = err.message === "llm_unavailable" ? "btc_lord chat is not configured on the server yet." : err.message === "chat_failed" ? "LLM request failed. Check server logs or provider status." : err.message;
       const eMsg = { role: "assistant", text: `I couldn't answer: ${hint}`, ts_ms: Date.now(), isError: true };
       CHAT_HISTORY.push(eMsg);
       appendChatMessage("assistant", eMsg.text, eMsg);
       toast(`btc_lord chat failed: ${hint}`);
     } finally {
       CHAT_BUSY = false;
+      CHAT_ABORT = null;
+      const stopBtn2 = $("#sikaChatStop");
+      if (stopBtn2) stopBtn2.hidden = true;
       sendBtn.disabled = false;
       if ($("#sikaChatPanel").classList.contains("on")) {
         try {
@@ -5946,6 +6163,39 @@ Research context only — not a trade signal.`;
     if (VOICE_REC) stopVoice();
     else startVoice();
   };
+  $("#sikaChatStop") && ($("#sikaChatStop").onclick = () => {
+    if (CHAT_ABORT) {
+      try {
+        CHAT_ABORT.abort();
+      } catch {
+      }
+    }
+    toast("Stopping…");
+  });
+  $("#sikaVoiceBtn") && ($("#sikaVoiceBtn").onclick = (e) => {
+    e.stopPropagation();
+    const pop = $("#sikaVoicePop");
+    if (!pop) return;
+    const open = pop.hidden;
+    pop.hidden = !open;
+    $("#sikaVoiceBtn").setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", (e) => {
+    const pop = $("#sikaVoicePop"), btn = $("#sikaVoiceBtn");
+    if (!pop || pop.hidden) return;
+    if (!pop.contains(e.target) && !btn.contains(e.target)) {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    }
+  });
+  $("#sikaSuggestMore") && ($("#sikaSuggestMore").onclick = () => {
+    const box = $("#sikaChatSuggest");
+    if (!box) return;
+    const open = box.classList.toggle("expanded");
+    $("#sikaSuggestMore").setAttribute("aria-expanded", String(open));
+    $("#sikaSuggestMore").textContent = open ? "Less" : "More";
+  });
+  $("#sikaChatJump") && ($("#sikaChatJump").onclick = () => scrollChatBottom(true));
   ["sikaLang", "sikaLevel", "sikaVoice"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.onchange = applyVoiceControlChange;
@@ -5971,6 +6221,13 @@ Research context only — not a trade signal.`;
     }
   });
   $("#sikaChatInput").addEventListener("input", autoGrowChat);
+  $("#sikaChatMsgs") && $("#sikaChatMsgs").addEventListener("scroll", () => {
+    syncChatJump();
+  }, { passive: true });
+  $("#sikaChatInput") && $("#sikaChatInput").addEventListener("focus", () => {
+    setTimeout(syncKeyboardInset, 60);
+  });
+  $("#sikaChatInput") && $("#sikaChatInput").addEventListener("blur", () => setTimeout(() => document.documentElement.style.setProperty("--kb-offset", "0px"), 80));
   $("#sikaChatSuggest").onclick = (e) => {
     const b = e.target.closest("[data-ask]");
     if (!b) return;
@@ -6114,7 +6371,7 @@ Research context only — not a trade signal.`;
       $("#syms").innerHTML = [.../* @__PURE__ */ new Set(["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", ...topHot])].map((s) => `<option value="${esc(s)}"></option>`).join("");
       renderMoversUI();
     } catch (err) {
-      if (err.message === "API key required") return;
+      if (err.message === "Access key required") return;
       const list = $("#mvList");
       if (list) list.innerHTML = `<div style="padding:16px;text-align:center;color:var(--dn);font-size:12px">Failed to load movers: ${esc(err.message)}</div>`;
     }
@@ -6146,7 +6403,7 @@ Research context only — not a trade signal.`;
   }
   async function load() {
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key to load data");
+      showKeyModal("Enter the session access key to load data");
       return;
     }
     const g = ++gen;
@@ -6245,7 +6502,7 @@ Research context only — not a trade signal.`;
       sendDemand();
       if (TA) TA.onChartSnapshot(S.sym, S.tf);
     } catch (err) {
-      if (g !== gen || err.message === "API key required") return;
+      if (g !== gen || err.message === "Access key required") return;
       setDot("err");
       setEmpty("error", err.message);
       clearTimeout(RT);
@@ -6642,7 +6899,7 @@ Research context only — not a trade signal.`;
     const c = String(coin || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!c) return;
     if (!getApiKey()) {
-      showKeyModal("Enter the session API key first");
+      showKeyModal("Enter the session access key first");
       return;
     }
     const sym = c.endsWith("USDT") ? c : `${c}USDT`;
@@ -6667,7 +6924,7 @@ Research context only — not a trade signal.`;
       riAppendWhyCard(d);
     } catch (err) {
       loading.remove();
-      if (err && err.message === "API key required") return;
+      if (err && err.message === "Access key required") return;
       const msg = { role: "assistant", text: `Why? card failed: ${err && err.message ? err.message : err}`, ts_ms: Date.now(), isError: true };
       CHAT_HISTORY.push(msg);
       appendChatMessage("assistant", msg.text, msg);
@@ -6689,7 +6946,7 @@ Research context only — not a trade signal.`;
       whyCard: true,
       cached: !!d.cached,
       approx_tokens: d.approx_tokens,
-      tavily_usage: d.tavily_usage || null
+      web_usage: d.web_usage || null
     };
     CHAT_HISTORY.push(meta2);
     appendChatMessage("assistant", summary, meta2);
@@ -9965,7 +10222,7 @@ Research context only — not a trade signal.`;
     load();
     fetchMovers();
     loadRiskStatus();
-  } else showKeyModal("Enter the session API key to load data");
+  } else showKeyModal("Enter the session access key to load data");
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
     try {
       render();

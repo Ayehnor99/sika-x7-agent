@@ -1329,7 +1329,7 @@ def test_orchestrator_chat_and_api_route_wire_fundamentals():
         assert "SECRET-PROVIDER-DETAIL" not in failed.text
 
     html = ui_source_text()
-    assert "News / fundamentals" in html
+    assert "News" in html and "news catalysts" in html
     assert "Check fundamental news catalysts" in html
 
     orchestrator_svc = build_service()

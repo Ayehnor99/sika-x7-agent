@@ -88,3 +88,18 @@ test('CSS colour literals live only in token and theme layers', () => {
     assert.equal(hit, null, `${name}: ${hit && css.slice(Math.max(0, hit.index - 40), hit.index + 60)}`);
   }
 });
+
+test('user-visible UI and built bundle contain no vendor or env strings', () => {
+  const banned = /tavily|openrouter|deepseek|gemini|groq|\.env|api_key/i;
+  const html = read('src/sika_x7_agent/api/static/sika_x7_ui.html');
+  const jsDir = new URL('src/frontend/js/', ROOT);
+  const js = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(new URL(f, jsDir), 'utf8')).join('\n');
+  const built = read('src/sika_x7_agent/api/static/built/app.js');
+  for (const [name, text] of [['html', html], ['js', js], ['built', built]]) {
+    const m = banned.exec(text);
+    assert.equal(m, null, `${name}: ${m && text.slice(Math.max(0, m.index - 60), m.index + 80)}`);
+  }
+  assert.match(html, /Sika brief/);
+  assert.match(html, /id="benVidSearch"[^>]*>Search</);
+  assert.match(html, /Access key \(session only\)/);
+});

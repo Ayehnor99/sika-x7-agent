@@ -261,6 +261,7 @@ def get_yt_usage_today() -> dict[str, Any]:
         "units_est": int(row[1] or 0) if row else 0,
         "units_cap": 10000,
         "yt_configured": bool(YT_API_KEY),
+        "web_configured": bool(TAVILY_API_KEY),
         "tavily_configured": bool(TAVILY_API_KEY),
     }
 
@@ -699,7 +700,7 @@ def search_tavily(
         return {
             "fired": True,
             "ok": False,
-            "error": "tavily_not_configured",
+            "error": "web_search_not_configured",
             "query": full_query,
             "answer": "",
             "results": [],
@@ -723,7 +724,7 @@ def search_tavily(
         return {
             "fired": True,
             "ok": False,
-            "error": "tavily_search_failed",
+            "error": "web_search_failed",
             "query": q,
             "answer": "",
             "results": [],
@@ -750,14 +751,14 @@ def search_tavily(
             if vid not in raw_yt_map and title and not CLICKBAIT_RE.search(title):
                 raw_yt_map[vid] = {
                     "id": vid,
-                    "ch": "YouTube (Tavily)",
+                    "ch": "YouTube",
                     "title": title,
                     "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                     "age": "recent",
                     "dur": "",
                     "views": 0,
                     "live": False,
-                    "tag": "TAVILY",
+                    "tag": "WEB",
                     "embed_url": f"https://www.youtube-nocookie.com/embed/{vid}?rel=0&modestbranding=1",
                     "watch_url": f"https://www.youtube.com/watch?v={vid}",
                 }
@@ -902,6 +903,51 @@ def _search_youtube_api_direct(
     return payload
 
 
+def _brief_from_search(tavily_res: dict[str, Any] | None, full_query: str) -> dict[str, Any] | None:
+    """Turn a web-search payload into a compact, structured Sika brief."""
+    if not tavily_res:
+        return None
+    if not tavily_res.get("ok"):
+        return {
+            "headline": "Web context is unavailable right now.",
+            "points": [],
+            "caveat": "Videos are still available below.",
+            "sources": [],
+            "as_of": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "error": str(tavily_res.get("error") or "web_search_failed"),
+        }
+    answer = str(tavily_res.get("answer") or "").strip()
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", answer) if x.strip()]
+    results = [r for r in (tavily_res.get("results") or []) if isinstance(r, dict)]
+    if sentences:
+        headline = sentences[0][:180]
+        points = [x[:220] for x in sentences[1:5]]
+    else:
+        headline = str(full_query or "Web context")[:180]
+        points = [str(r.get("title") or "").strip()[:220] for r in results[:3] if str(r.get("title") or "").strip()]
+    if not points and results:
+        points = [str(r.get("snippet") or "").strip()[:220] for r in results[:3] if str(r.get("snippet") or "").strip()]
+    sources = []
+    for r in results[:5]:
+        url = str(r.get("url") or "")
+        domain = str(r.get("domain") or urlparse(url).netloc).replace("www.", "")
+        if urlparse(url).scheme not in ("http", "https"):
+            continue
+        sources.append({
+            "title": str(r.get("title") or domain)[:160],
+            "url": url,
+            "domain": domain,
+            "published": str(r.get("published") or ""),
+        })
+    return {
+        "headline": headline or "Sika brief",
+        "points": points,
+        "caveat": "Context only, not a trade signal.",
+        "sources": sources,
+        "as_of": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+
+
 def manual_search(
     query: str,
     coin: str | None = None,
@@ -944,7 +990,7 @@ def manual_search(
 
     src = yt_res.get("src", "none")
     if fire_tavily:
-        src = f"{src}+tavily" if src != "none" else "tavily"
+        src = f"{src}+web" if src != "none" else "web"
 
     return {
         "ok": bool(merged_videos),
@@ -955,6 +1001,7 @@ def manual_search(
         "yt_error": yt_res.get("error", ""),
         "videos": merged_videos[:max_results],
         "tavily": tavily_res,
+        "brief": _brief_from_search(tavily_res, full_q) if fire_tavily else None,
         "usage": get_yt_usage_today(),
     }
 
@@ -1051,7 +1098,7 @@ def find_videos(
     if not videos and TAVILY_API_KEY:
         fb = _tavily_youtube_fallback(full_q)
         if fb:
-            src = "tavily_fallback"
+            src = "web_fallback"
             videos = fb[:max_results]
 
     payload = {"q": full_q, "src": src, "cached": False, "videos": videos}
@@ -1144,7 +1191,7 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
                 item = dict(v)
                 item["tag"] = "MUSIC"
                 videos.append(item)
-            src = "tavily"
+            src = "web"
             err = ""
         elif tv.get("error"):
             err = err or str(tv["error"])[:64]
