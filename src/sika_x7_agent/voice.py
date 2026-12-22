@@ -13,9 +13,9 @@ import json
 import logging
 import re
 import wave
-from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -54,7 +54,7 @@ OPENROUTER_AUDIO_FORMATS: dict[str, str] = {
     "audio/mpeg": "mp3",
 }
 GEMINI_DEFAULT_VOCABULARY: tuple[str, ...] = (
-    "SIKA",
+    "btc_lord",
     "CHoCH",
     "BOS",
     "FVG",

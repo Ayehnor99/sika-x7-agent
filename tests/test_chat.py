@@ -151,3 +151,27 @@ def test_chat_auto_scans_cold_radar_and_records_chart_symbol():
         hist = c.get("/api/chat/history", headers=auth_headers()).json()
         assert hist["messages"][0]["chart_symbol"] == "ARKUSDT"
         assert hist["messages"][1]["chart_symbol"] == "ARKUSDT"
+
+
+def test_llm_identity_prompts_use_btc_lord_not_sika():
+    from sika_x7_agent.judge.agent import (
+        CHAT_INSTRUCTIONS,
+        JUDGE_INSTRUCTIONS,
+        LEAN_CHAT_INSTRUCTIONS,
+        VOICE_INSTRUCTIONS,
+        WHY_INSTRUCTIONS,
+    )
+    from sika_x7_agent.voice import GEMINI_DEFAULT_VOCABULARY
+
+    for prompt in (
+        JUDGE_INSTRUCTIONS,
+        VOICE_INSTRUCTIONS,
+        CHAT_INSTRUCTIONS,
+        LEAN_CHAT_INSTRUCTIONS,
+        WHY_INSTRUCTIONS,
+    ):
+        assert "You are btc_lord" in prompt
+        assert "You are SIKA" not in prompt
+        assert "Your name is btc_lord" in prompt or "btc_lord" in prompt
+    assert "btc_lord" in GEMINI_DEFAULT_VOCABULARY
+    assert "SIKA" not in GEMINI_DEFAULT_VOCABULARY
