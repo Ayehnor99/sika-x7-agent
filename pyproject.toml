@@ -1,0 +1,49 @@
+[project]
+name = "sika-x7-agent"
+version = "0.1.0"
+description = "SIKA-X7: JEV self-improving BTC-correlation 4H radar agent (paper-first)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2.7",
+  "pydantic-ai-slim[openai]>=1.0",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "httpx>=0.27",
+  "numpy>=2.0",
+  "pandas>=2.0",
+  "requests>=2.31",
+  "defusedxml>=0.7",
+  "python-multipart>=0.0.9",
+  "imageio-ffmpeg>=0.8.2",
+]
+
+[project.scripts]
+sika-x7 = "sika_x7_agent.cli:main"
+
+[dependency-groups]
+dev = [
+  "bandit>=1.7",
+  "pip-audit>=2.7",
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sika_x7_agent"]

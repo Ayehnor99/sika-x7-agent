@@ -1,0 +1,46 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.env.save
+secrets/
+*.pem
+*.key
+
+# Runtime / operational state
+.run/
+*.log
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+
+# Notebooks and editor state
+.ipynb_checkpoints/
+.virtual_documents/
+*.ipynb
+.DS_Store
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Private voice references and local speech runtime config
+sika_speech/*.bak
+sika_speech/refs/
+.run/speech_runtime.json

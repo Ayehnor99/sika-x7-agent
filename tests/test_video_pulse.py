@@ -1,0 +1,639 @@
+"""Offline tests for btc_lord's Video Pulse / music backend and media-card routes."""
+from __future__ import annotations
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sika_x7_agent import video_pulse_tool as vpt
+from sika_x7_agent.api.app import create_app
+from sika_x7_agent.judge.agent import CHAT_INSTRUCTIONS, LEAN_CHAT_INSTRUCTIONS
+from sika_x7_agent.tools.read_tools import ROLE_TOOLS
+from sika_x7_agent.tools.read_tools import find_videos as read_find_videos
+from tests.test_api import API_KEY, auth_headers, build_service
+
+NOW = time.time()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_video_state():
+    vpt.configure_video_pulse(
+        db_path=":memory:",
+        youtube_api_key="",
+        tavily_api_key="",
+        yt_max_daily_search=40,
+        yt_api_base="https://www.googleapis.com/youtube/v3",
+        tavily_api_base="https://api.tavily.com",
+    )
+    vpt._LAST_DISCOVER = 0.0  # noqa: SLF001 - reset module timer between tests
+    yield
+
+
+def _yt_video_item(
+    vid: str,
+    *,
+    title: str = "Bitcoin ETF flows explained",
+    embeddable: bool = True,
+    privacy: str = "public",
+    live: str = "none",
+    dur: str = "PT4M10S",
+    views: str = "1500",
+    published: str | None = None,
+) -> dict:
+    return {
+        "id": vid,
+        "snippet": {
+            "title": title,
+            "channelTitle": "CoinDesk",
+            "publishedAt": published
+            or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 7200)),
+            "liveBroadcastContent": live,
+            "thumbnails": {"high": {"url": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}},
+        },
+        "contentDetails": {"duration": dur},
+        "statistics": {"viewCount": views},
+        "status": {"embeddable": embeddable, "privacyStatus": privacy},
+    }
+
+
+def _search_item(vid: str) -> dict:
+    return {"id": {"videoId": vid}, "snippet": {"title": "x"}}
+
+
+# ---------------------------------------------------------------------------
+# Module: anti-slop hydration + quota/cap
+# ---------------------------------------------------------------------------
+def test_hydrate_filters_non_embeddable_clickbait_shorts_private_upcoming(monkeypatch):
+    vpt.configure_video_pulse(db_path=":memory:", youtube_api_key="test-key")
+    items = [
+        _yt_video_item("GOODVID0001", title="FOMC press conference recap"),
+        _yt_video_item("NOEMBED0002", embeddable=False),
+        _yt_video_item("CLICKBAI003", title="BITCOIN 100x GUARANTEED — buy now"),
+        _yt_video_item("SHORTVID004", dur="PT40S"),
+        _yt_video_item("PRIVATE0005", privacy="private"),
+        _yt_video_item("UPCOMING006", live="upcoming"),
+        _yt_video_item("LIVEVID0007", live="live", dur="P0D", title="LIVE: Fed decision"),
+    ]
+    calls = []
+
+    def fake_yt_get(endpoint, params, unit_cost=1, is_search=False):
+        calls.append((endpoint, params, is_search))
+        return {"items": items}
+
+    monkeypatch.setattr(vpt, "_yt_get", fake_yt_get)
+    out = vpt._hydrate_videos([it["id"] for it in items], skip_shorts=True)  # noqa: SLF001
+    ids = [v["id"] for v in out]
+    assert set(ids) == {"GOODVID0001", "LIVEVID0007"}
+    live = next(v for v in out if v["id"] == "LIVEVID0007")
+    assert live["is_live"] is True and live["tag"] == "LIVE" and live["dur"] == "LIVE"
+    good = next(v for v in out if v["id"] == "GOODVID0001")
+    assert good["embed_url"].startswith("https://www.youtube-nocookie.com/embed/GOODVID0001")
+    assert good["thumb"].startswith("https://i.ytimg.com/")
+    assert good["tag"] in ("BRIEF", "DEEP")
+    assert calls and calls[0][0] == "videos" and calls[0][2] is False
+    # No secret key ever appears in UI payloads.
+    assert "test-key" not in str(out)
+
+
+def test_usage_caps_and_search_quota(monkeypatch):
+    vpt.configure_video_pulse(db_path=":memory:", youtube_api_key="k", yt_max_daily_search=2)
+    assert vpt.get_yt_usage_today()["yt_configured"] is True
+
+    def fake_yt_get(endpoint, params, unit_cost=1, is_search=False):
+        if is_search:
+            vpt._record_usage(search_calls=1, units=vpt.SEARCH_UNIT_COST)  # noqa: SLF001
+        return {"items": []}
+
+    monkeypatch.setattr(vpt, "_yt_get", fake_yt_get)
+    assert vpt._can_yt_search() is True  # noqa: SLF001
+    vpt._record_usage(search_calls=1, units=vpt.SEARCH_UNIT_COST)  # noqa: SLF001
+    vpt._record_usage(search_calls=1, units=vpt.SEARCH_UNIT_COST)  # noqa: SLF001
+    assert vpt._can_yt_search() is False  # noqa: SLF001
+    usage = vpt.get_yt_usage_today()
+    assert usage["search_calls"] == 2 and usage["search_cap"] == 2
+    assert usage["units_est"] == 200
+
+    # Over the cap: no search.list call, falls back to local desk videos.
+    called = []
+
+    def fail_if_called(*a, **k):
+        called.append(1)
+        raise AssertionError("search must not be called over cap")
+
+    monkeypatch.setattr(vpt, "_yt_get", fail_if_called)
+    vpt._save_videos(  # noqa: SLF001
+        [
+            {
+                "id": "LOCALVID001",
+                "handle": "@CoinDesk",
+                "ch": "CoinDesk",
+                "title": "Ethereum quantum upgrade explained",
+                "thumb": "https://i.ytimg.com/vi/LOCALVID001/hqdefault.jpg",
+                "published_at": "",
+                "ts_epoch": NOW - 3600,
+                "dur_sec": 240,
+                "dur": "4:00",
+                "views": 900,
+                "is_live": False,
+                "tag": "DEEP",
+                "score": 1.0,
+                "embed_url": "https://www.youtube-nocookie.com/embed/LOCALVID001?rel=0&modestbranding=1",
+                "watch_url": "https://www.youtube.com/watch?v=LOCALVID001",
+            }
+        ]
+    )
+    res = vpt.find_videos("quantum upgrade", max_results=3)
+    assert res["src"] == "local_feed"
+    assert [v["id"] for v in res["videos"]] == ["LOCALVID001"]
+    assert called == []
+
+
+# ---------------------------------------------------------------------------
+# Module: search + cache + Tavily fallback
+# ---------------------------------------------------------------------------
+def test_search_query_cache_and_parallel_tavily(monkeypatch):
+    vpt.configure_video_pulse(
+        db_path=":memory:", youtube_api_key="k", tavily_api_key="tv", yt_max_daily_search=10
+    )
+    search_calls = []
+
+    def fake_session_get(self, url, params=None, timeout=None):
+        search_calls.append(dict(params or {}))
+
+        class R:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                if url.endswith("/search"):
+                    return {"items": [_search_item("VIDSEARCH01")]}
+                ids = str((params or {}).get("id") or "VIDSEARCH01").split(",")
+                titles = {
+                    "VIDSEARCH01": "Bittensor quantum upgrade",
+                    "TAVILYVID02": "Upgrade walkthrough",
+                }
+                return {"items": [_yt_video_item(v, title=titles.get(v, "Clip")) for v in ids]}
+
+        return R()
+
+    monkeypatch.setattr(vpt.requests.Session, "get", fake_session_get)
+
+    def fake_tavily_post(payload):
+        return {
+            "answer": "Tavily says the upgrade ships in Q2.",
+            "results": [
+                {
+                    "url": "https://www.coindesk.com/markets/btc",
+                    "title": "CoinDesk coverage",
+                    "content": "Details about the event.",
+                },
+                {
+                    "url": "https://www.youtube.com/watch?v=TAVILYVID02",
+                    "title": "Upgrade walkthrough",
+                    "content": "Video",
+                },
+            ],
+        }
+
+    monkeypatch.setattr(vpt, "_tavily_post", fake_tavily_post)
+
+    res = vpt.manual_search("quantum upgrade", coin="TAO", fire_tavily=True, max_results=4)
+    assert res["ok"] is True
+    assert res["src"].endswith("+tavily")
+    assert res["videos"][0]["id"] == "VIDSEARCH01"
+    assert any(v["id"] == "TAVILYVID02" for v in res["videos"])
+    assert res["tavily"]["ok"] is True
+    assert res["tavily"]["answer"].startswith("Tavily says")
+    assert res["tavily"]["results"][0]["domain"] == "coindesk.com"
+    # Bittensor disambiguation from local overrides without network.
+    assert "Bittensor" in res["q"]
+    # YouTube search params: embeddable filter + type=video
+    yt_search = [c for c in search_calls if c.get("q") and c.get("type") == "video"]
+    assert yt_search and yt_search[0]["videoEmbeddable"] == "true"
+
+    # Second call hits the 12h cache and spends no YouTube search.
+    before = len(search_calls)
+    res2 = vpt.manual_search("quantum upgrade", coin="TAO", max_results=4)
+    assert res2["cached"] is True
+    assert [v["id"] for v in res2["videos"]] == ["VIDSEARCH01"]
+    assert len([c for c in search_calls[before:] if c.get("type") == "video"]) == 0
+
+
+def test_search_without_keys_returns_actionable_errors(monkeypatch):
+    monkeypatch.setattr(vpt.requests.Session, "get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no net")))
+    monkeypatch.setattr(vpt.requests.Session, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no net")))
+    res = vpt.manual_search("ethereum ETF", fire_tavily=True)
+    assert res["ok"] is False
+    assert res["videos"] == []
+    assert res["yt_error"] == "youtube_not_configured"
+    assert res["tavily"]["ok"] is False and res["tavily"]["error"] == "tavily_not_configured"
+    feed = vpt.get_pulse_feed(limit=5)
+    assert feed["count"] == 0 and feed["usage"]["yt_configured"] is False
+    refresh = vpt.refresh_desk_feed()
+    assert refresh["ok"] is False and refresh["reason"] == "youtube_not_configured"
+
+
+# ---------------------------------------------------------------------------
+# Module: music
+# ---------------------------------------------------------------------------
+def test_music_search_uses_music_category_and_cache(monkeypatch):
+    vpt.configure_video_pulse(db_path=":memory:", youtube_api_key="k", yt_max_daily_search=10)
+    params_seen = []
+
+    def fake_yt_get(endpoint, params, unit_cost=1, is_search=False):
+        params_seen.append((endpoint, dict(params), is_search))
+        if endpoint == "search":
+            return {"items": [_search_item("MUSICVID001")]}
+        return {
+            "items": [
+                _yt_video_item(
+                    "MUSICVID001",
+                    title="Ghana Highlife Mix — Best of Highlife",
+                    dur="PT45M",
+                    views="42000",
+                    live="none",
+                )
+            ]
+        }
+
+    monkeypatch.setattr(vpt, "_yt_get", fake_yt_get)
+    res = vpt.music_search("Ghana highlife", max_results=5)
+    assert res["ok"] is True and res["src"] == "youtube_api"
+    assert res["videos"][0]["tag"] == "MUSIC"
+    assert res["videos"][0]["id"] == "MUSICVID001"
+    search = [p for (ep, p, is_s) in params_seen if ep == "search" and is_s]
+    assert search and search[0]["videoCategoryId"] == "10"
+    assert search[0]["videoEmbeddable"] == "true"
+
+    # Cached second call spends no search.
+    n = len(params_seen)
+    res2 = vpt.music_search("Ghana highlife", max_results=5)
+    assert res2["cached"] is True and len(params_seen) == n
+
+    # Empty query falls back to the calm default station.
+    res3 = vpt.music_search("", max_results=5)
+    assert res3["query"] == vpt.DEFAULT_MUSIC_QUERY
+
+    stations = vpt.music_stations()
+    assert any(s["id"] == "lofi" for s in stations) and any(s["id"] == "highlife" for s in stations)
+
+
+def test_music_without_key_reports_not_configured(monkeypatch):
+    monkeypatch.setattr(
+        vpt.requests.Session, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no net"))
+    )
+    res = vpt.music_search("lofi")
+    assert res["ok"] is False and res["videos"] == []
+    assert res["error"] == "youtube_not_configured"
+
+
+# ---------------------------------------------------------------------------
+# Intent helpers
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("msg", "is_music", "query_has"),
+    [
+        ("play some music", True, ""),
+        ("put on some lofi beats while I trade", True, "lofi"),
+        ("play Ghana highlife", True, "highlife"),
+        ("can you play jazz for me", True, "jazz"),
+        ("play music please", True, ""),
+        ("show me a video about the FOMC press conference", False, ""),
+        ("what is on my watchlist?", False, ""),
+        ("play the breakout retest", False, ""),
+        ("watch BTC 4h structure", False, ""),
+        ("play BTC video about the halving", False, ""),
+    ],
+)
+def test_detect_music_intent(msg, is_music, query_has):
+    out = vpt.detect_music_intent(msg)
+    assert out["is_music"] is is_music
+    if query_has:
+        assert query_has in out["query"].lower()
+
+
+def test_video_intent_and_query_cleanup():
+    assert vpt.is_video_request("show me a video about HOME")
+    assert vpt.is_video_request("any youtube clips on the quantum upgrade?")
+    assert not vpt.is_video_request("what's on my watchlist?")
+    assert not vpt.is_video_request("watch the chart")
+    assert not vpt.is_video_request("play some music")
+    assert vpt.video_query_from_message("show me a video about the quantum upgrade") == (
+        "quantum upgrade"
+    )
+    assert vpt.video_query_from_message("show me a video about HOME") == "HOME"
+
+
+# ---------------------------------------------------------------------------
+# LLM tool + prompts
+# ---------------------------------------------------------------------------
+def test_read_tool_find_videos_is_copilot_only_and_sanitises():
+    assert "find_videos" in ROLE_TOOLS["copilot"]
+    assert "find_videos" not in ROLE_TOOLS["judge"]
+    assert "find_videos" not in ROLE_TOOLS["skeptic"]
+    for needle in ("find_videos", "untrusted", "never invent", "Music"):
+        assert needle in CHAT_INSTRUCTIONS
+    for needle in ("media_videos", "music_playing", "untrusted"):
+        assert needle in LEAN_CHAT_INSTRUCTIONS
+
+    seen = {}
+
+    def loader(q, c):
+        seen["q"], seen["c"] = q, c
+        return {
+            "q": q,
+            "src": "youtube_api",
+            "videos": [
+                {"id": "GOODVID0001", "title": "Fed \x00recap", "ch": "CoinDesk", "dur": "4:10", "age": "2h", "live": False},
+                {"id": "bad id", "title": "should be dropped"},
+            ],
+        }
+
+    out = read_find_videos({"video_finder": loader}, "fomc recap", coin="btc")
+    assert seen == {"q": "fomc recap", "c": "BTC"}
+    assert out["available"] is True
+    assert [v["id"] for v in out["videos"]] == ["GOODVID0001"]
+    assert "\x00" not in out["videos"][0]["title"]
+    assert "untrusted" in out["note"]
+    assert read_find_videos({}, "fomc") == {"available": False, "reason": "video_finder_unavailable"}
+    assert read_find_videos({"video_finder": loader}, " ")["reason"] == "invalid_query"
+    bad = read_find_videos({"video_finder": lambda q, c: (_ for _ in ()).throw(RuntimeError())}, "fomc")
+    assert bad == {"available": False, "reason": "video_search_failed"}
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator chat hooks
+# ---------------------------------------------------------------------------
+def test_chat_music_request_attaches_playable_payload(monkeypatch):
+    svc = build_service()
+    svc.scan()
+    monkeypatch.setattr(
+        vpt,
+        "music_search",
+        lambda q="", max_results=8: {
+            "ok": True,
+            "query": "lofi beats",
+            "src": "youtube_api",
+            "cached": False,
+            "error": "",
+            "videos": [{"id": "MUSICVID001", "title": "Lofi Beats", "ch": "Chill", "dur": "1:00:00", "age": "1d", "live": False, "tag": "MUSIC", "thumb": "https://i.ytimg.com/vi/MUSICVID001/hqdefault.jpg"}],
+            "usage": vpt.get_yt_usage_today(),
+        },
+    )
+    out = svc.chat("play some lofi beats", symbol="BTCUSDT", interval="1h")
+    assert out["music"]["videos"][0]["id"] == "MUSICVID001"
+    events = [a["event"] for a in svc.ledger.list_audit(limit=20)]
+    assert "media_music" in events
+    assert "videos" not in out
+
+
+def test_chat_video_request_attaches_videos_and_skips_on_plain_chat(monkeypatch):
+    svc = build_service()
+    svc.scan()
+    monkeypatch.setattr(
+        vpt,
+        "find_videos",
+        lambda q, coin=None, max_results=3: {
+            "q": q,
+            "src": "youtube_api",
+            "cached": False,
+            "videos": [{"id": "GOODVID0001", "title": "FOMC recap", "ch": "CoinDesk", "dur": "4:10", "age": "2h", "live": False, "tag": "DEEP", "thumb": "https://i.ytimg.com/vi/GOODVID0001/hqdefault.jpg"}],
+        },
+    )
+    out = svc.chat("show me a video about the FOMC press conference", symbol="ETHUSDT", interval="1h")
+    assert out["videos"]["videos"][0]["id"] == "GOODVID0001"
+    assert "music" not in out
+    events = [a["event"] for a in svc.ledger.list_audit(limit=20)]
+    assert "media_videos" in events
+
+    plain = svc.chat("How is the chart structure?", symbol="BTCUSDT", interval="1h")
+    assert "videos" not in plain and "music" not in plain
+
+
+def test_service_video_methods_degrade_without_keys():
+    svc = build_service()
+    st = svc.video_status()
+    assert st["yt_configured"] is False and st["tavily_configured"] is False
+    assert any(s["id"] == "lofi" for s in st["stations"])
+    assert svc.video_feed(mode="all", limit=5)["count"] == 0
+    assert svc.video_refresh()["ok"] is False
+    music = svc.video_music("lofi")
+    assert music["ok"] is False
+    search = svc.video_search("ethereum ETF", fire_tavily=False)
+    assert search["ok"] is False
+    assert svc.start_video_warmup() is None
+
+
+# ---------------------------------------------------------------------------
+# HTTP routes + CSP
+# ---------------------------------------------------------------------------
+def test_video_routes_auth_validation_and_csp(monkeypatch, tmp_path):
+    from sika_x7_agent.api import app as app_mod
+
+    # Exercise the "mascot art absent" branch regardless of shipped static assets.
+    monkeypatch.setattr(app_mod, "BTC_LORD_ART_PATH", tmp_path / "missing_btc_lord.png")
+    svc = build_service()
+    app = create_app(svc, api_key=API_KEY)
+    monkeypatch.setattr(
+        vpt,
+        "manual_search",
+        lambda query, coin=None, fire_tavily=False, force_youtube=False, max_results=6: {
+            "ok": True,
+            "q": f"{coin or ''} {query}".strip(),
+            "coin": coin,
+            "src": "youtube_api",
+            "cached": False,
+            "yt_error": "",
+            "videos": [{"id": "GOODVID0001", "title": "T", "ch": "C", "thumb": "https://i.ytimg.com/vi/GOODVID0001/hqdefault.jpg", "age": "1h", "dur": "4:00", "views": 1, "live": False, "tag": "DEEP", "embed_url": "https://www.youtube-nocookie.com/embed/GOODVID0001?rel=0&modestbranding=1", "watch_url": "https://www.youtube.com/watch?v=GOODVID0001"}],
+            "tavily": None,
+            "usage": vpt.get_yt_usage_today(),
+        },
+    )
+    monkeypatch.setattr(
+        vpt,
+        "get_pulse_feed",
+        lambda limit=12, mode="all": {"mode": mode, "count": 0, "videos": [], "usage": vpt.get_yt_usage_today()},
+    )
+    with TestClient(app) as c:
+        assert c.get("/api/video/status").status_code == 401
+        assert c.post("/api/video/search", json={"query": "x"}).status_code == 401
+        h = auth_headers()
+        st = c.get("/api/video/status", headers=h)
+        assert st.status_code == 200
+        body = st.json()
+        assert body["yt_configured"] is False and isinstance(body["stations"], list)
+        # CSP: YouTube embeds + thumbnails allowed; scripts stay hash-pinned.
+        csp = st.headers.get("content-security-policy", "")
+        assert "frame-src https://www.youtube-nocookie.com https://www.youtube.com" in csp
+        assert "img-src 'self' data: https://i.ytimg.com https://img.youtube.com" in csp
+        feed = c.get("/api/video/feed?mode=all&limit=5", headers=h)
+        assert feed.status_code == 200 and feed.json()["count"] == 0
+        assert c.get("/api/video/feed?mode=bogus", headers=h).status_code == 422
+        assert c.post("/api/video/search", headers=h, json={}).status_code == 422
+        sr = c.post("/api/video/search", headers=h, json={"query": "quantum upgrade", "coin": "tao"})
+        assert sr.status_code == 200
+        assert sr.json()["videos"][0]["id"] == "GOODVID0001"
+        assert sr.json()["coin"] == "TAO"
+        mus = c.post("/api/video/music", headers=h, json={"query": "lofi"})
+        assert mus.status_code == 200 and mus.json()["ok"] is False
+        ref = c.post("/api/video/refresh", headers=h)
+        assert ref.status_code == 200 and ref.json()["ok"] is False
+        # Owner-supplied mascot art route: 404 when absent, PNG when present.
+        assert c.get("/assets/btc_lord.png").status_code == 404
+
+
+def test_btc_lord_art_route_serves_png_when_present(monkeypatch, tmp_path):
+    from sika_x7_agent.api import app as app_mod
+
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 16
+    art = tmp_path / "btc_lord.png"
+    art.write_bytes(png)
+    monkeypatch.setattr(app_mod, "BTC_LORD_ART_PATH", art)
+    svc = build_service()
+    app = create_app(svc, api_key=API_KEY)
+    with TestClient(app) as c:
+        r = c.get("/assets/btc_lord.png")
+        assert r.status_code == 200 and r.content == png
+
+
+# ---------------------------------------------------------------------------
+# Shared #benBar media card UI (markup + controller + chat bridge)
+# ---------------------------------------------------------------------------
+def test_ui_media_card_markup_controller_and_chat_bridge():
+    from sika_x7_agent.api.app import UI_HTML_PATH
+
+    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    # One shared card: Flag + Videos + Music tabs inside #benBar.
+    assert html.count('id="benBar"') == 1
+    for token in (
+        'data-media-mode="flag"',
+        'id="benFlagCv"',
+        'id="benBgImg"',
+        'id="benBotAnchor"',
+        'id="benBotImg"',
+        'id="benBubble"',
+        'id="benSparks"',
+        'id="benGear"',
+        'id="benPop"',
+        'data-ben-mode="flag"',
+        'data-ben-mode="videos"',
+        'data-ben-mode="music"',
+        'id="benVidQuery"',
+        'id="benVidGrid"',
+        'id="benVidFrame"',
+        'id="benVidTavilyBox"',
+        'id="benMusQuery"',
+        'id="benMusStations"',
+        'id="benMusFrame"',
+        'id="benMusQueue"',
+        'id="benBotFile"',
+        'id="benBgFile"',
+        'id="benBrStar"',
+    ):
+        assert token in html, token
+    # Manual image control persists per browser; mascot route + placeholder fallback.
+    assert "const CFG_KEY = 'sika_ben_cfg_v1'" in html
+    assert "const BOT_KEY = 'sika_ben_bot_v1'" in html
+    assert "const BG_KEY = 'sika_ben_bg_v1'" in html
+    assert "localStorage.setItem(BOT_KEY" in html
+    assert "loadBotFromSrc('/assets/btc_lord.png'" in html
+    assert "bar.addEventListener('drop'" in html
+    # 4K cloth shader upgrade: signed-distance star + wave heightfield, 2D fallback only when WebGL absent.
+    assert "float sdStar5(vec2 p, float r, float rf)" in html
+    assert "float waveH(vec2 uv, float t)" in html
+    assert "canvas.getContext('webgl'" in html
+    assert "function paintFallbackFlag()" in html
+    # Chat bridge: music/video payloads from /api/chat auto-open the card.
+    assert "function benMediaFromChat(j)" in html
+    assert "card.attachChatPayload(j)" in html
+    assert "attachChatPayload(j)" in html and "playMusicResult(j.music)" in html
+    assert html.count("benMediaFromChat(j);") == 2
+    # Videos pane talks only to the /api/video/* routes with the session API key header.
+    for route in ("/api/video/feed?mode=", "/api/video/search", "/api/video/music", "/api/video/status", "/api/video/refresh"):
+        assert route in html, route
+    assert "sessionStorage.getItem('sika_x7_api_key')" in html
+    assert "youtube-nocookie.com/embed/" in html
+    # No secret or env-var names baked into the page.
+    assert "YOUTUBE_API_KEY" not in html and "TAVILY_API_KEY" not in html
+    assert "errTextFromBody" in html and "mapErrorCode" in html
+
+
+# ---------------------------------------------------------------------------
+# Error sanitisation: upstream failures must never echo URLs, keys or env names
+# ---------------------------------------------------------------------------
+def test_upstream_failures_do_not_leak_keys_or_env_names(monkeypatch):
+    import requests
+
+    secret = "AIzaFAKE_KEY_VALUE_1234567890"
+    vpt.configure_video_pulse(
+        db_path=":memory:",
+        youtube_api_key=secret,
+        tavily_api_key="tvly-FAKE_TAVILY_SECRET_123",
+        yt_max_daily_search=10,
+    )
+
+    def boom(*args, **kwargs):
+        raise requests.HTTPError(
+            f"403 Client Error: Forbidden for url: https://www.googleapis.com/youtube/v3/search?key={secret}&q=btc"
+        )
+
+    monkeypatch.setattr(vpt, "_yt_get", boom)
+    monkeypatch.setattr(vpt, "_tavily_post", boom)
+
+    res = vpt.manual_search("bitcoin", fire_tavily=True, force_youtube=True)
+    assert res["yt_error"] == "youtube_search_failed"
+    assert res["tavily"]["ok"] is False
+    assert res["tavily"]["error"] == "tavily_search_failed"
+    blob = str(res)
+    assert "AIza" not in blob and "tvly-" not in blob
+    assert "key=" not in blob and "YOUTUBE_API_KEY" not in blob and "TAVILY_API_KEY" not in blob
+
+    music = vpt.music_search("lofi")
+    assert music["error"] in ("youtube_search_failed", "tavily_search_failed")
+    blob2 = str(music)
+    assert "AIza" not in blob2 and "tvly-" not in blob2
+    assert "key=" not in blob2 and "YOUTUBE_API_KEY" not in blob2 and "TAVILY_API_KEY" not in blob2
+
+
+def test_video_routes_never_return_raw_upstream_errors(monkeypatch):
+    import requests
+
+    secret = "AIzaFAKE_KEY_VALUE_1234567890"
+    svc = build_service()
+    app = create_app(svc, api_key=API_KEY)
+    # AgentService.__init__ reconfigures the media module from settings; set
+    # the test keys afterwards so the mocked upstream calls are reached.
+    vpt.configure_video_pulse(
+        db_path=":memory:",
+        youtube_api_key=secret,
+        tavily_api_key="tvly-FAKE_TAVILY_SECRET_123",
+        yt_max_daily_search=10,
+    )
+
+    def boom(*args, **kwargs):
+        raise requests.HTTPError(f"url: https://api.example/search?key={secret}")
+
+    monkeypatch.setattr(vpt, "_yt_get", boom)
+    monkeypatch.setattr(vpt, "_tavily_post", boom)
+    with TestClient(app) as c:
+        r = c.post(
+            "/api/video/search",
+            json={"query": "bitcoin", "fire_tavily": True, "force_youtube": True},
+            headers=auth_headers(),
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["yt_error"] == "youtube_search_failed"
+        assert body["tavily"]["error"] == "tavily_search_failed"
+        assert secret not in r.text and "tvly-" not in r.text
+        assert "key=" not in r.text and "YOUTUBE_API_KEY" not in r.text
+        assert "TAVILY_API_KEY" not in r.text
+        m = c.post(
+            "/api/video/music",
+            json={"query": "lofi"},
+            headers=auth_headers(),
+        )
+        assert m.status_code == 200, m.text
+        assert secret not in m.text and "key=" not in m.text
+        assert "YOUTUBE_API_KEY" not in m.text and "TAVILY_API_KEY" not in m.text

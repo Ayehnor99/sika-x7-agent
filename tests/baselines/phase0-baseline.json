@@ -1,0 +1,331 @@
+{
+  "capturedAt": "2026-12-22T12:08:52.209Z",
+  "viewports": {
+    "360x740": {
+      "dark": {
+        "scrollW": 360,
+        "innerW": 360,
+        "chart": [
+          344,
+          328
+        ],
+        "bar": [
+          344,
+          132
+        ],
+        "pulse": [
+          344,
+          105
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 360,
+        "innerW": 360,
+        "chart": [
+          344,
+          328
+        ],
+        "bar": [
+          344,
+          132
+        ],
+        "pulse": [
+          344,
+          105
+        ],
+        "theme": "light"
+      }
+    },
+    "390x844": {
+      "dark": {
+        "scrollW": 390,
+        "innerW": 390,
+        "chart": [
+          374,
+          328
+        ],
+        "bar": [
+          374,
+          132
+        ],
+        "pulse": [
+          374,
+          105
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 390,
+        "innerW": 390,
+        "chart": [
+          374,
+          328
+        ],
+        "bar": [
+          374,
+          132
+        ],
+        "pulse": [
+          374,
+          105
+        ],
+        "theme": "light"
+      }
+    },
+    "844x390": {
+      "dark": {
+        "scrollW": 844,
+        "innerW": 844,
+        "chart": [
+          820,
+          348
+        ],
+        "bar": [
+          0,
+          0
+        ],
+        "pulse": [
+          0,
+          0
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 844,
+        "innerW": 844,
+        "chart": [
+          820,
+          348
+        ],
+        "bar": [
+          0,
+          0
+        ],
+        "pulse": [
+          0,
+          0
+        ],
+        "theme": "light"
+      }
+    },
+    "768x1024": {
+      "dark": {
+        "scrollW": 768,
+        "innerW": 768,
+        "chart": [
+          744,
+          382
+        ],
+        "bar": [
+          736,
+          152
+        ],
+        "pulse": [
+          736,
+          102
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 768,
+        "innerW": 768,
+        "chart": [
+          744,
+          382
+        ],
+        "bar": [
+          736,
+          152
+        ],
+        "pulse": [
+          736,
+          102
+        ],
+        "theme": "light"
+      }
+    },
+    "1024x768": {
+      "dark": {
+        "scrollW": 1024,
+        "innerW": 1024,
+        "chart": [
+          1000,
+          348
+        ],
+        "bar": [
+          992,
+          152
+        ],
+        "pulse": [
+          992,
+          102
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 1024,
+        "innerW": 1024,
+        "chart": [
+          1000,
+          348
+        ],
+        "bar": [
+          992,
+          152
+        ],
+        "pulse": [
+          992,
+          102
+        ],
+        "theme": "light"
+      }
+    },
+    "1366x768": {
+      "dark": {
+        "scrollW": 1366,
+        "innerW": 1366,
+        "chart": [
+          1334,
+          449
+        ],
+        "bar": [
+          280,
+          176
+        ],
+        "pulse": [
+          344,
+          176
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 1366,
+        "innerW": 1366,
+        "chart": [
+          1334,
+          417
+        ],
+        "bar": [
+          280,
+          208
+        ],
+        "pulse": [
+          344,
+          208
+        ],
+        "theme": "light"
+      }
+    },
+    "1440x900": {
+      "dark": {
+        "scrollW": 1440,
+        "innerW": 1440,
+        "chart": [
+          1408,
+          579
+        ],
+        "bar": [
+          296,
+          178
+        ],
+        "pulse": [
+          344,
+          178
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 1440,
+        "innerW": 1440,
+        "chart": [
+          1408,
+          579
+        ],
+        "bar": [
+          296,
+          178
+        ],
+        "pulse": [
+          344,
+          178
+        ],
+        "theme": "light"
+      }
+    },
+    "1920x1080": {
+      "dark": {
+        "scrollW": 1920,
+        "innerW": 1920,
+        "chart": [
+          1888,
+          759
+        ],
+        "bar": [
+          396,
+          178
+        ],
+        "pulse": [
+          472,
+          178
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 1920,
+        "innerW": 1920,
+        "chart": [
+          1888,
+          759
+        ],
+        "bar": [
+          396,
+          178
+        ],
+        "pulse": [
+          472,
+          178
+        ],
+        "theme": "light"
+      }
+    },
+    "2560x1440": {
+      "dark": {
+        "scrollW": 2560,
+        "innerW": 2560,
+        "chart": [
+          2528,
+          1119
+        ],
+        "bar": [
+          400,
+          178
+        ],
+        "pulse": [
+          520,
+          178
+        ],
+        "theme": "dark"
+      },
+      "light": {
+        "scrollW": 2560,
+        "innerW": 2560,
+        "chart": [
+          2528,
+          1119
+        ],
+        "bar": [
+          400,
+          178
+        ],
+        "pulse": [
+          520,
+          178
+        ],
+        "theme": "light"
+      }
+    }
+  },
+  "consoleProblems": [],
+  "problemCount": 0
+}
