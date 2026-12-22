@@ -4332,11 +4332,184 @@ globalThis.SikaDrawings = (() => {
 
 </script>
 
+<script id="phase0-math">
+globalThis.SikaPhase0 = (() => {
+  'use strict';
+  function withAlpha(color, alpha) {
+    const a = Number(alpha);
+    const txt = String(color == null ? '' : color).trim();
+    if (!Number.isFinite(a)) return txt;
+    const al = Math.round(Math.max(0, Math.min(1, a)) * 1000) / 1000;
+    const h3 = /^#([0-9a-f]{3})$/i.exec(txt);
+    if (h3) {
+      const r = parseInt(h3[1][0] + h3[1][0], 16), g = parseInt(h3[1][1] + h3[1][1], 16), b = parseInt(h3[1][2] + h3[1][2], 16);
+      return `rgba(${r},${g},${b},${al})`;
+    }
+    const h6 = /^#([0-9a-f]{6})$/i.exec(txt);
+    if (h6) {
+      const n = parseInt(h6[1], 16);
+      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${al})`;
+    }
+    const rgb = /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*[0-9.]+)?\s*\)$/i.exec(txt);
+    if (rgb) return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${al})`;
+    return txt || `rgba(125,133,151,${al})`;
+  }
+  const pad2 = n => String(n).padStart(2, '0');
+  const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function formatFullTime(ts, useUtc) {
+    if (ts == null || !isFinite(ts)) return '—';
+    const d = new Date(ts), M = MONTHS_SHORT[useUtc ? d.getUTCMonth() : d.getMonth()];
+    const Y = useUtc ? d.getUTCFullYear() : d.getFullYear(), D = useUtc ? d.getUTCDate() : d.getDate();
+    const h = useUtc ? d.getUTCHours() : d.getHours(), mi = useUtc ? d.getUTCMinutes() : d.getMinutes();
+    return `${pad2(D)} ${M} ${Y} ${pad2(h)}:${pad2(mi)}`;
+  }
+  function formatAxisTick(ts, prevTs, tfMs, useUtc) {
+    if (ts == null || !isFinite(ts)) return '';
+    const d = new Date(ts), p = (prevTs != null && isFinite(prevTs)) ? new Date(prevTs) : null;
+    const gY = dt => useUtc ? dt.getUTCFullYear() : dt.getFullYear();
+    const gM = dt => useUtc ? dt.getUTCMonth() : dt.getMonth();
+    const gD = dt => useUtc ? dt.getUTCDate() : dt.getDate();
+    const gH = dt => useUtc ? dt.getUTCHours() : dt.getHours();
+    const gMi = dt => useUtc ? dt.getUTCMinutes() : dt.getMinutes();
+    const Y = gY(d), M = gM(d), D = gD(d), h = gH(d), mi = gMi(d);
+    if (p) {
+      if (Y !== gY(p)) return String(Y);
+      if (M !== gM(p)) return MONTHS_SHORT[M];
+      if (D !== gD(p)) return `${D} ${MONTHS_SHORT[M]}`;
+    } else if (tfMs >= 864e5 || (h === 0 && mi === 0)) {
+      return `${D} ${MONTHS_SHORT[M]}`;
+    }
+    return `${pad2(h)}:${pad2(mi)}`;
+  }
+  const fv = v => (v == null || isNaN(v)) ? '—' : Math.abs(v) >= 1e9 ? (v/1e9).toFixed(2)+'B' : Math.abs(v) >= 1e6 ? (v/1e6).toFixed(2)+'M' : Math.abs(v) >= 1e3 ? (v/1e3).toFixed(2)+'K' : (+v).toFixed(2);
+  function fpResolveBarTotals(f, k, ld, lotsToNum) {
+    if (f && f.fp) {
+      const fld = Number.isFinite(f.ld) ? f.ld : ld;
+      let bv = lotsToNum(f.bL, fld), av = lotsToNum(f.aL, fld);
+      const tv = lotsToNum(f.tL, fld);
+      const dRaw = lotsToNum(f.dL, fld);
+      let v = tv, dv = Number.isFinite(dRaw) ? dRaw : null;
+      if (f.pt) {
+        // Partial bar: Pulse Bar Vol and CVD must come from the complete kline,
+        // never from the truncated footprint sample.
+        if (k && k.v != null && isFinite(k.v)) {
+          v = k.v;
+          if (k.tbv != null && isFinite(k.tbv)) {
+            const tbv = k.tbv;
+            let kd = 2 * tbv - k.v;
+            if (!isFinite(kd)) kd = null;
+            if (kd != null) kd = Math.max(-k.v, Math.min(k.v, kd));
+            dv = kd; bv = k.v - tbv; av = tbv;
+          } else { dv = null; bv = null; av = null; }
+        }
+      }
+      return { bv, av, v, d: dv, minD: lotsToNum(f.mnL, fld), maxD: lotsToNum(f.mxL, fld), liqL: lotsToNum(f.llL, fld), liqS: lotsToNum(f.lsL, fld) };
+    }
+    if (!k) return null;
+    const hasTbv = k.tbv != null && isFinite(k.tbv);
+    const tbv = hasTbv ? k.tbv : null;
+    let dv = hasTbv ? 2 * tbv - k.v : null;
+    if (dv != null && !isFinite(dv)) dv = null;
+    if (dv != null) dv = Math.max(-k.v, Math.min(k.v, dv));
+    return { bv: hasTbv ? k.v - tbv : null, av: hasTbv ? tbv : null, v: k.v, d: dv, minD: dv == null ? null : Math.min(0, dv), maxD: dv == null ? null : Math.max(0, dv), liqL: 0, liqS: 0 };
+  }
+  function rollTps(queue, nowMs, windowMs = 5000) {
+    const win = windowMs > 0 ? windowMs : 5000;
+    while (queue.length && nowMs - queue[0] > win) queue.shift();
+    return queue.length / (win / 1000);
+  }
+  const ERROR_TEXT = {
+    'bad key': 'Invalid API key.',
+    'bad admin key': 'Invalid admin key.',
+    'bad trade key': 'Invalid trade key.',
+    'bad origin': 'Request origin is not allowed.',
+    admin_key_not_configured: 'Admin access is not configured.',
+    trade_key_not_configured: 'Trade control is not configured.',
+    market_data_unavailable: 'Market data is unavailable. Try again shortly.',
+    market_data_failed: 'Market data request failed. Try again shortly.',
+    risk_intel_failed: 'Risk Intelligence is unavailable right now.',
+    fundamentals_unavailable: 'Fundamentals data is unavailable right now.',
+    fundamentals_failed: 'Fundamentals data is unavailable right now.',
+    unsupported_interval: 'That timeframe is not supported.',
+    unsupported_level: 'That level is not supported.',
+    unsupported_mode: 'That feed mode is not supported.',
+    unsupported_language_mode: 'That language mode is not supported.',
+    unsupported_period: 'That period is not supported.',
+    invalid_symbol: 'That symbol is not valid.',
+    invalid_request: 'That request is not valid.',
+    invalid_market_request: 'That market request is not valid.',
+    invalid_fundamentals_request: 'That fundamentals request is not valid.',
+    invalid_chat_request: 'That chat request is not valid.',
+    invalid_voice_request: 'That voice request is not valid.',
+    invalid_model_spec: 'That model is not available.',
+    query_required: 'Enter a topic or coin first.',
+    'rate limit exceeded': 'Too many requests. Retry shortly.',
+    daily_budget_exceeded: 'Daily AI budget reached. Try again tomorrow.',
+    llm_unavailable: 'btc_lord is unavailable right now.',
+    chat_failed: "btc_lord couldn't answer. Try again.",
+    video_refresh_failed: 'Video refresh failed. Try again shortly.',
+    video_search_failed: 'Video search failed. Try again shortly.',
+    video_music_failed: 'Music search failed. Try again shortly.',
+    youtube_not_configured: 'Media search is not configured on the server.',
+    tavily_not_configured: 'Web search is not configured on the server.',
+    youtube_search_cap_reached: 'Daily media search limit reached. Try again tomorrow.',
+    youtube_search_failed: 'Media search is temporarily unavailable.',
+    tavily_search_failed: 'Web search is temporarily unavailable.',
+    provider_unavailable: 'A data source is temporarily unavailable.',
+    web_search_unavailable: 'Web search is unavailable right now.',
+    upstream_unavailable: 'A data source is temporarily unavailable.',
+    stt_unavailable: 'Voice input is unavailable right now.',
+    tts_unavailable: 'Spoken replies are unavailable right now.',
+    stt_failed: 'Voice transcription failed. Try again.',
+    tts_failed: 'Spoken reply generation failed. Try again.',
+    voice_rate_limited: 'Voice requests are temporarily rate-limited.',
+    tts_rate_limited: 'Spoken replies are temporarily rate-limited.',
+    empty_tts_text: 'There is no text to speak.',
+    empty_audio: 'No audio was received.',
+    empty_transcript: 'No speech was detected.',
+    audio_too_large: 'That audio clip is too large.',
+    position_not_open: 'That position is not open.',
+    one_level_at_a_time: 'Promote one level at a time.',
+    live_promotion_disabled: 'Live promotion is disabled.',
+    live_mode_not_enabled: 'Live mode is not enabled.',
+    symbol_not_in_scan: 'That symbol is not in the current scan.',
+    scan_failed: 'Scan failed. Try again shortly.',
+    cycle_failed: 'Cycle failed. Try again shortly.',
+    request_too_large: 'The request is too large.',
+    invalid_content_length: 'Invalid request size.',
+    invalid_json: 'The request body is not valid JSON.',
+    invalid_converse_request: 'That voice request is not valid.',
+    empty_request: 'The request is empty.',
+    text_prompt_too_long: 'That message is too long.',
+    judge_failed: 'Evaluation failed. Try again shortly.',
+    no_live_price: 'A live price is unavailable for that position.',
+    promotion_rate_limited: 'Too many promotions. Retry later.',
+    third_eye_failed: 'Third Eye analysis failed. Try again shortly.',
+    unknown_symbol: 'That symbol is not recognised.',
+    speech_config_unavailable: 'Speech settings are unavailable right now.',
+    speech_url_https_required: 'Speech service URL must use HTTPS.',
+    speech_url_invalid: 'That speech service URL is not valid.',
+    unsupported_audio_type: 'That audio format is not supported.',
+    not_found: 'Not found.',
+    ui_not_built: 'The interface is not available.',
+    VALIDATION_ERROR: 'Invalid request.',
+    ERROR: 'Request failed.'
+  };
+  function mapErrorCode(code, fallback) {
+    const s = (code == null ? '' : String(code)).trim();
+    if (s && Object.prototype.hasOwnProperty.call(ERROR_TEXT, s)) return ERROR_TEXT[s];
+    return fallback || 'Request failed. Try again.';
+  }
+  return { withAlpha, pad2, MONTHS_SHORT, formatFullTime, formatAxisTick, fv, fpResolveBarTotals, rollTps, ERROR_TEXT, mapErrorCode };
+})();
+</script>
+
 <script>
 (() => {
 const { IV, clamp, emaTV, calcMACD, boll, rsi, smaN, calcATR, calcVWAP, buildSmcContext } = globalThis.SikaCore;
 const FP = globalThis.SikaFootprintCore;
 const TA = globalThis.SikaDrawings;
+const P0 = globalThis.SikaPhase0;
 const WSURL = 'wss://fstream.binance.com/market/stream?streams=';
 const KEY_STORE = 'sika_x7_api_key';
 function getApiKey() { try { return sessionStorage.getItem(KEY_STORE) || ''; } catch { return ''; } }
@@ -4444,6 +4617,8 @@ let candles = [], tick = {}, ws = null, dws = null, gen = 0, raf = 0, prevLast =
 let hx = null, hy = null, lastMsgTs = 0, lastPaintTs = 0, lastLg = '', pollBusy = false, loadingMore = false, noMore = false;
 let klinesMap = new Map(), fpBarsMap = new Map(), fpBars = [], fpCache = new Map();
 let cvdTotal = 0, tpsQ = [];
+let fpPartialSince = new Map();
+let FP_BF = { token: 0, barT: 0, loading: false, buffer: [] };
 let movers = [], depth = { b: [], a: [] }, tape = [], dTab = 'movers';
 let fpStepAuto = true, fpStepMult = 50, fpAutoStepCand = 0, fpAutoStepSince = 0, lastFpRebuild = 0, clientInvFails = 0, lowNet = false;
 const meta = {
@@ -4605,34 +4780,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && lo
 const dispCol = c => (S.theme === 'light' && LIGHT_COLOR_MAP[c]) ? LIGHT_COLOR_MAP[c] : c;
 const dec = p => { const a = Math.abs(p || 0); return (!a || a >= 1000) ? 2 : a >= 10 ? 3 : a >= 1 ? 4 : a >= 0.1 ? 5 : a >= 0.001 ? 6 : a >= 0.0001 ? 7 : 8; };
 const fp = (p, d) => (p == null || isNaN(p)) ? '-' : (d != null ? (+p).toFixed(d) : (+p).toFixed(dec(p)));
-const fv = v => (v == null || isNaN(v)) ? '—' : Math.abs(v) >= 1e9 ? (v/1e9).toFixed(2)+'B' : Math.abs(v) >= 1e6 ? (v/1e6).toFixed(2)+'M' : Math.abs(v) >= 1e3 ? (v/1e3).toFixed(2)+'K' : (+v).toFixed(2);
-const pad = n => String(n).padStart(2, '0');
-const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const formatFullTime = (ts, useUtc) => {
-  if (ts == null || !isFinite(ts)) return '—';
-  const d = new Date(ts), M = MONTHS_SHORT[useUtc ? d.getUTCMonth() : d.getMonth()];
-  const Y = useUtc ? d.getUTCFullYear() : d.getFullYear(), D = useUtc ? d.getUTCDate() : d.getDate();
-  const h = useUtc ? d.getUTCHours() : d.getHours(), mi = useUtc ? d.getUTCMinutes() : d.getMinutes();
-  return `${pad(D)} ${M} ${Y} ${pad(h)}:${pad(mi)}`;
-};
-const formatAxisTick = (ts, prevTs, tfMs, useUtc) => {
-  if (ts == null || !isFinite(ts)) return '';
-  const d = new Date(ts), p = (prevTs != null && isFinite(prevTs)) ? new Date(prevTs) : null;
-  const gY = dt => useUtc ? dt.getUTCFullYear() : dt.getFullYear();
-  const gM = dt => useUtc ? dt.getUTCMonth() : dt.getMonth();
-  const gD = dt => useUtc ? dt.getUTCDate() : dt.getDate();
-  const gH = dt => useUtc ? dt.getUTCHours() : dt.getHours();
-  const gMi = dt => useUtc ? dt.getUTCMinutes() : dt.getMinutes();
-  const Y = gY(d), M = gM(d), D = gD(d), h = gH(d), mi = gMi(d);
-  if (p) {
-    if (Y !== gY(p)) return String(Y);
-    if (M !== gM(p)) return MONTHS_SHORT[M];
-    if (D !== gD(p)) return `${D} ${MONTHS_SHORT[M]}`;
-  } else if (tfMs >= 864e5 || (h === 0 && mi === 0)) {
-    return `${D} ${MONTHS_SHORT[M]}`;
-  }
-  return `${pad(h)}:${pad(mi)}`;
-};
+const fv = P0.fv;
+const pad = P0.pad2;
+const MONTHS_SHORT = P0.MONTHS_SHORT;
+const formatFullTime = P0.formatFullTime;
+const formatAxisTick = P0.formatAxisTick;
+const withAlpha = P0.withAlpha;
+const fpResolveBarTotals = P0.fpResolveBarTotals;
+const rollTps = P0.rollTps;
 const ft = (t, long) => {
   if (t == null || !isFinite(t)) return '—';
   const useUtc = S.tzMode === 'utc';
@@ -4644,75 +4799,7 @@ const ft = (t, long) => {
 };
 const nice = (r, n) => { if (!r || !isFinite(r) || r <= 0) return 1; const raw = r / Math.max(1, n), m = Math.pow(10, Math.floor(Math.log10(raw))), x = raw / m; return (x < 1.5 ? 1 : x < 3 ? 2 : x < 7 ? 5 : 10) * m; };
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
-const ERROR_TEXT = {
-  'bad key': 'Invalid API key.',
-  'bad admin key': 'Invalid admin key.',
-  'bad trade key': 'Invalid trade key.',
-  'bad origin': 'Request origin is not allowed.',
-  admin_key_not_configured: 'Admin access is not configured.',
-  trade_key_not_configured: 'Trade control is not configured.',
-  market_data_unavailable: 'Market data is unavailable. Try again shortly.',
-  market_data_failed: 'Market data request failed. Try again shortly.',
-  risk_intel_failed: 'Risk Intelligence is unavailable right now.',
-  fundamentals_unavailable: 'Fundamentals data is unavailable right now.',
-  fundamentals_failed: 'Fundamentals data is unavailable right now.',
-  unsupported_interval: 'That timeframe is not supported.',
-  unsupported_level: 'That level is not supported.',
-  unsupported_mode: 'That feed mode is not supported.',
-  unsupported_language_mode: 'That language mode is not supported.',
-  unsupported_period: 'That period is not supported.',
-  invalid_symbol: 'That symbol is not valid.',
-  invalid_request: 'That request is not valid.',
-  invalid_market_request: 'That market request is not valid.',
-  invalid_fundamentals_request: 'That fundamentals request is not valid.',
-  invalid_chat_request: 'That chat request is not valid.',
-  invalid_voice_request: 'That voice request is not valid.',
-  invalid_model_spec: 'That model is not available.',
-  query_required: 'Enter a topic or coin first.',
-  'rate limit exceeded': 'Too many requests. Retry shortly.',
-  daily_budget_exceeded: 'Daily AI budget reached. Try again tomorrow.',
-  llm_unavailable: 'btc_lord is unavailable right now.',
-  chat_failed: "btc_lord couldn't answer. Try again.",
-  video_refresh_failed: 'Video refresh failed. Try again shortly.',
-  video_search_failed: 'Video search failed. Try again shortly.',
-  video_music_failed: 'Music search failed. Try again shortly.',
-  youtube_not_configured: 'Media search is not configured on the server.',
-  tavily_not_configured: 'Web search is not configured on the server.',
-  youtube_search_cap_reached: 'Daily media search limit reached. Try again tomorrow.',
-  youtube_search_failed: 'Media search is temporarily unavailable.',
-  tavily_search_failed: 'Web search is temporarily unavailable.',
-  provider_unavailable: 'A data source is temporarily unavailable.',
-  web_search_unavailable: 'Web search is unavailable right now.',
-  upstream_unavailable: 'A data source is temporarily unavailable.',
-  stt_unavailable: 'Voice input is unavailable right now.',
-  tts_unavailable: 'Spoken replies are unavailable right now.',
-  stt_failed: 'Voice transcription failed. Try again.',
-  tts_failed: 'Spoken reply generation failed. Try again.',
-  voice_rate_limited: 'Voice requests are temporarily rate-limited.',
-  tts_rate_limited: 'Spoken replies are temporarily rate-limited.',
-  empty_tts_text: 'There is no text to speak.',
-  empty_audio: 'No audio was received.',
-  empty_transcript: 'No speech was detected.',
-  audio_too_large: 'That audio clip is too large.',
-  position_not_open: 'That position is not open.',
-  one_level_at_a_time: 'Promote one level at a time.',
-  live_promotion_disabled: 'Live promotion is disabled.',
-  live_mode_not_enabled: 'Live mode is not enabled.',
-  symbol_not_in_scan: 'That symbol is not in the current scan.',
-  scan_failed: 'Scan failed. Try again shortly.',
-  cycle_failed: 'Cycle failed. Try again shortly.',
-  request_too_large: 'The request is too large.',
-  invalid_content_length: 'Invalid request size.',
-  not_found: 'Not found.',
-  ui_not_built: 'The interface is not available.',
-  VALIDATION_ERROR: 'Invalid request.',
-  ERROR: 'Request failed.'
-};
-function mapErrorCode(code, fallback) {
-  const s = (code == null ? '' : String(code)).trim();
-  if (s && Object.prototype.hasOwnProperty.call(ERROR_TEXT, s)) return ERROR_TEXT[s];
-  return fallback || 'Request failed. Try again.';
-}
+const mapErrorCode = P0.mapErrorCode;
 function errTextFromBody(j, status) {
   if (j && typeof j.message === 'string' && j.message.trim()) return j.message.trim();
   const candidate = j && (j.code || j.detail || j.error || j.msg);
@@ -5582,6 +5669,7 @@ async function load() {
   if (ws) { ws.onclose = null; ws.onerror = null; ws.close(); ws = null; }
   if (dws) { dws.onclose = null; dws.close(); dws = null; }
   klinesMap.clear(); fpBarsMap.clear(); fpCache.clear(); fpBars = []; tape = []; depth = { b: [], a: [] };
+  fpPartialSince.clear(); FP_BF = { token: FP_BF.token + 1, barT: 0, loading: false, buffer: [] };
   meta.health = { dedupCount: 0, gapEvents: 0, invariantFailures: 0, parseErrors: 0, backfillErrors: 0, wsMarketReconnects: 0, wsPublicReconnects: 0, rateLimited: false, lastError: '', lastAggId: 0, lastMsgMs: 0 };
   clientInvFails = 0;
   setDot(''); noMore = false; lastMsgTs = 0; loadOk = false;
@@ -5634,11 +5722,15 @@ async function more() {
 
 function connect(g) {
   const s = S.sym.toLowerCase();
+  fpStartBackfill(g);
   try { ws = new WebSocket(`${WSURL}${s}@aggTrade/${s}@kline_${S.tf}/${s}@ticker/${s}@markPrice@1s/${s}@forceOrder`); } catch { setDot('err'); return; }
   ws.onopen = () => { if (g === gen) { lastMsgTs = Date.now(); WS_BO = 0; setDot('live'); syncHealthLeds('live', 'LIVE'); } };
   ws.onerror = () => { if (g === gen) { setDot('err'); meta.health.lastError = 'market ws error'; } };
   ws.onclose = () => {
     if (g !== gen) return;
+    const curT = fpCurrentBarT();
+    if (curT != null) fpMarkPartial(curT, Date.now());
+    FP_BF.token++; FP_BF.loading = false; FP_BF.buffer = [];
     setDot('err'); meta.health.wsMarketReconnects++; syncHealthLeds('reconnecting', 'RETRYING');
     setTimeout(() => g === gen && loadOk && connect(g), (WS_BO = Math.min((WS_BO || 1200) * 1.8, 20000)));
   };
@@ -5651,15 +5743,19 @@ function connect(g) {
       const p = +d.p, q = +d.q, tm = +d.T, isBuy = !d.m;
       if (p > 0) {
         tick.last = p;
-        fpAddTrade(d.p, d.q, tm, isBuy, d.a);
-        const ivm = IV[S.tf], last = candles[candles.length - 1];
-        if (last) {
-          if (S.tf !== '1M' && S.tf !== '1w' && tm >= last.t + ivm) {
-            const nc = { t: Math.floor(tm / ivm) * ivm, o: p, h: p, l: p, c: p, v: q, qv: p * q, tbv: isBuy ? q : 0 };
-            candles.push(nc); klinesMap.set(nc.t, nc); if (candles.length > 6000) candles.shift();
-          } else if (tm >= last.t) {
-            last.c = p; if (p > last.h) last.h = p; if (p < last.l) last.l = p; last.v += q; if (isBuy) last.tbv = (last.tbv || 0) + q;
-            klinesMap.set(last.t, last);
+        if (FP_BF.loading) {
+          FP_BF.buffer.push({ p: d.p, q: d.q, T: tm, m: !!d.m, a: d.a });
+        } else {
+          fpAddTrade(d.p, d.q, tm, isBuy, d.a);
+          const ivm = IV[S.tf], last = candles[candles.length - 1];
+          if (last) {
+            if (S.tf !== '1M' && S.tf !== '1w' && tm >= last.t + ivm) {
+              const nc = { t: Math.floor(tm / ivm) * ivm, o: p, h: p, l: p, c: p, v: q, qv: p * q, tbv: isBuy ? q : 0 };
+              candles.push(nc); klinesMap.set(nc.t, nc); if (candles.length > 6000) candles.shift();
+            } else if (tm >= last.t) {
+              last.c = p; if (p > last.h) last.h = p; if (p < last.l) last.l = p; last.v += q; if (isBuy) last.tbv = (last.tbv || 0) + q;
+              klinesMap.set(last.t, last);
+            }
           }
         }
       }
@@ -5707,7 +5803,7 @@ function paint() {
   meta.funding = +tick.fr || 0; meta.nextFunding = +tick.nft || 0;
   meta.hi24 = +tick.hi || 0; meta.lo24 = +tick.lo || 0; meta.qv24 = +tick.qv || 0; meta.pct24h = +tick.pct || 0;
   meta.oi = tick.oi != null ? +tick.oi : meta.oi;
-  { const nowMs = Date.now(); while (tpsQ.length && nowMs - tpsQ[0] > 5000) tpsQ.shift(); meta.tps = tpsQ.length / 5; tick.tps = meta.tps; }
+  { const nowMs = Date.now(); meta.tps = rollTps(tpsQ, nowMs); tick.tps = meta.tps; }
   syncFpFromTick();
   updateMetaUI(); updateCardsUI();
   if (typeof syncAppScrollable === 'function') syncAppScrollable();
@@ -5785,7 +5881,7 @@ function drawSmcLayer(g, smc) {
     const yTop = Y(sTop), yBot = Y(sBot), yMid = Y(mid), yPremLo = Y(sTop - (sTop - sBot) * 0.25), yDiscHi = Y(sBot + (sTop - sBot) * 0.25);
     { const gp = ctx.createLinearGradient(0, yTop, 0, yPremLo); gp.addColorStop(0, `rgba(239,68,68,${S.theme === 'light' ? .2 : .12})`); gp.addColorStop(1, 'rgba(239,68,68,0)'); ctx.fillStyle = gp; ctx.fillRect(xStart, yTop, pr - xStart, Math.max(0, yPremLo - yTop)); }
     { const gd = ctx.createLinearGradient(0, yBot, 0, yDiscHi); gd.addColorStop(0, `rgba(16,185,129,${S.theme === 'light' ? .2 : .12})`); gd.addColorStop(1, 'rgba(16,185,129,0)'); ctx.fillStyle = gd; ctx.fillRect(xStart, yDiscHi, pr - xStart, Math.max(0, yBot - yDiscHi)); }
-    ctx.setLineDash([4, 4]); ctx.strokeStyle = C.mut + '88'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xStart, yMid); ctx.lineTo(pr, yMid); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = withAlpha(C.mut, 0.533); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xStart, yMid); ctx.lineTo(pr, yMid); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = C.mut; ctx.font = '600 9.5px Inter,sans-serif'; ctx.textAlign = 'right';
     ctx.fillText('PREMIUM', pr - 6, yTop + 10); ctx.fillText('EQ 50%', pr - 6, yMid - 7); ctx.fillText('DISCOUNT', pr - 6, yBot - 10);
   }
@@ -6569,25 +6665,17 @@ function rebuildFpBars() {
   const merged = Array.from(allTimes).sort((a, b) => a - b).slice(-120);
   let cum = 0;
   fpBars = merged.map(t => {
-    const f = fpBarsMap.get(t);
+    const f = fpBarsMap.get(t), k = klinesMap.get(t);
     if (f && f.fp) {
-      const fld = Number.isFinite(f.ld) ? f.ld : ld;
-      const bv = FP.lotsToNum(f.bL, fld), av = FP.lotsToNum(f.aL, fld);
-      const tv = FP.lotsToNum(f.tL, fld), dRaw = FP.lotsToNum(f.dL, fld);
-      const dv = Number.isFinite(dRaw) ? dRaw : null;
-      const bar = { ...f, bv, av, v: tv, d: dv, minD: FP.lotsToNum(f.mnL, fld), maxD: FP.lotsToNum(f.mxL, fld), liqL: FP.lotsToNum(f.llL, fld), liqS: FP.lotsToNum(f.lsL, fld), cvdOpen: cum, cvdClose: dv == null ? cum : cum + dv };
-      cum += dv || 0; return bar;
+      const tot = fpResolveBarTotals(f, k, ld, FP.lotsToNum);
+      const px = (f.pt && k) ? { o: k.o, h: k.h, l: k.l, c: k.c } : { o: f.o, h: f.h, l: f.l, c: f.c };
+      const bar = { ...f, ...px, ...tot, cvdOpen: cum, cvdClose: tot.d == null ? cum : cum + tot.d };
+      cum += tot.d || 0; return bar;
     }
-    const k = klinesMap.get(t);
     if (!k) return null;
-    const hasTbv = k.tbv != null && isFinite(k.tbv);
-    const tbv = hasTbv ? k.tbv : null;
-    let dv = hasTbv ? 2 * tbv - k.v : null;
-    if (dv != null && !isFinite(dv)) dv = null;
-    if (dv != null) dv = Math.max(-k.v, Math.min(k.v, dv));
-    const bv = hasTbv ? k.v - tbv : null, av = hasTbv ? tbv : null;
-    const bar = { t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, bv, av, d: dv, minD: dv == null ? null : Math.min(0, dv), maxD: dv == null ? null : Math.max(0, dv), liqL: 0, liqS: 0, fp: false, pt: false, liqs: [], levels: new Map(), rev: 0, cvdOpen: cum, cvdClose: dv == null ? cum : cum + dv };
-    cum += dv || 0; return bar;
+    const tot = fpResolveBarTotals(null, k, ld, FP.lotsToNum);
+    const bar = { t, o: k.o, h: k.h, l: k.l, c: k.c, ...tot, fp: false, pt: false, liqs: [], levels: new Map(), rev: 0, cvdOpen: cum, cvdClose: tot.d == null ? cum : cum + tot.d };
+    cum += tot.d || 0; return bar;
   });
   fpBars = fpBars.filter(Boolean);
   cvdTotal = cum;
@@ -6600,33 +6688,39 @@ function syncFpFromTick() {
   rebuildFpBars();
   if (S.fp && fpStepAuto) computeAutoStep();
 }
+function fpMarkPartial(t, sinceTs) {
+  if (t == null || !isFinite(t)) return;
+  const since = (sinceTs != null && isFinite(sinceTs)) ? sinceTs : Date.now();
+  const prev = fpPartialSince.get(t);
+  const mergedSince = prev != null ? Math.min(prev, since) : since;
+  fpPartialSince.set(t, mergedSince);
+  const b = fpBarsMap.get(t);
+  if (b) {
+    if (!b.pt || b.ptSince !== mergedSince) b.rev++;
+    b.pt = true; b.ptSince = mergedSince;
+  }
+}
+function fpClearPartial(t) {
+  fpPartialSince.delete(t);
+  const b = fpBarsMap.get(t);
+  if (b && (b.pt || b.ptSince != null)) { b.pt = false; b.ptSince = null; b.rev++; }
+}
 function fpNewBar(t, price) {
+  const partialSince = fpPartialSince.get(t);
   const bar = {
     t, o: price, h: price, l: price, c: price,
     bL: 0n, aL: 0n, tL: 0n, dL: 0n, mnL: 0n, mxL: 0n, llL: 0n, lsL: 0n,
-    cnt: 0, fp: true, pt: false, liqs: [], levels: new Map(), rev: 0, ld: meta.lotDecimals,
+    cnt: 0, fp: true, pt: partialSince != null, ptSince: partialSince != null ? partialSince : null,
+    liqs: [], levels: new Map(), rev: 0, ld: meta.lotDecimals,
   };
   fpBarsMap.set(t, bar);
   return bar;
 }
-function fpAddTrade(pStr, qStr, ts, isBuyerMaker, aggId) {
-  const price = +pStr, qty = +qStr;
-  if (!(price > 0) || !(qty > 0)) return;
-  const aid = aggId != null ? +aggId : 0;
-  if (aid) {
-    if (aid <= meta.health.lastAggId) { meta.health.dedupCount++; return; }
-    if (meta.health.lastAggId > 0 && aid > meta.health.lastAggId + 1) meta.health.gapEvents++;
-    meta.health.lastAggId = aid;
-  }
-  const ivm = IV[S.tf] || 6e4;
-  const t = Math.floor(ts / ivm) * ivm;
-  const tickIdx = Math.round(price / meta.tickSpec.rawNum);
-  const b = fpBarsMap.get(t) || fpNewBar(t, price);
+function fpBookTrade(b, price, qty, isBuyerMaker) {
   const barLd = Number.isFinite(b.ld) ? b.ld : meta.lotDecimals;
   const lots = Math.round(qty * Math.pow(10, barLd));
-  if (lots <= 0) return;
-  tpsQ.push(Date.now());
-  if (tpsQ.length > 8000) tpsQ.splice(0, tpsQ.length - 8000);
+  if (lots <= 0) return false;
+  const tickIdx = Math.round(price / meta.tickSpec.rawNum);
   if (b.cnt > 0) { b.c = price; if (price > b.h) b.h = price; if (price < b.l) b.l = price; }
   else { b.o = b.h = b.l = b.c = price; }
   b.cnt++; b.rev++;
@@ -6637,6 +6731,26 @@ function fpAddTrade(pStr, qStr, ts, isBuyerMaker, aggId) {
   if (b.dL < b.mnL) b.mnL = b.dL;
   if (b.dL > b.mxL) b.mxL = b.dL;
   b.levels.set(tickIdx, lv);
+  return true;
+}
+function fpAddTrade(pStr, qStr, ts, isBuyerMaker, aggId) {
+  const price = +pStr, qty = +qStr;
+  if (!(price > 0) || !(qty > 0)) return;
+  const aid = aggId != null ? +aggId : 0;
+  const ivm = IV[S.tf] || 6e4;
+  const t = Math.floor(ts / ivm) * ivm;
+  if (aid) {
+    if (aid <= meta.health.lastAggId) { meta.health.dedupCount++; return; }
+    if (meta.health.lastAggId > 0 && aid > meta.health.lastAggId + 1) {
+      meta.health.gapEvents++;
+      fpMarkPartial(t, ts);
+    }
+    meta.health.lastAggId = aid;
+  }
+  const b = fpBarsMap.get(t) || fpNewBar(t, price);
+  if (!fpBookTrade(b, price, qty, isBuyerMaker)) return;
+  tpsQ.push(Date.now());
+  if (tpsQ.length > 8000) tpsQ.splice(0, tpsQ.length - 8000);
   meta.health.lastMsgMs = Date.now();
   if (b.cnt % 25 === 0) {
     const inv = FP.verifyBarInvariant(b);
@@ -6650,6 +6764,62 @@ function fpAddTrade(pStr, qStr, ts, isBuyerMaker, aggId) {
     tape.unshift({ kind: 'trade', t: ts, p: price, q: qty, n: price * qty, s: isBuyerMaker ? 'SELL' : 'BUY' });
     if (tape.length > 80) tape.length = 80;
   }
+}
+function fpCurrentBarT() {
+  if (candles.length) return candles[candles.length - 1].t;
+  if (klinesMap.size) return Math.max(...klinesMap.keys());
+  return null;
+}
+function fpStartBackfill(g) {
+  if (FP_BF.loading) return;
+  const barT = fpCurrentBarT();
+  if (barT == null) return;
+  const token = ++FP_BF.token;
+  FP_BF.barT = barT;
+  FP_BF.loading = true;
+  FP_BF.buffer = [];
+  const fail = () => {
+    if (g !== gen || token !== FP_BF.token) return;
+    FP_BF.loading = false;
+    meta.health.backfillErrors++;
+    meta.health.lastError = 'backfill unavailable';
+    fpMarkPartial(barT, Date.now());
+    const buf = FP_BF.buffer.splice(0);
+    for (const t of buf) fpAddTrade(t.p, t.q, t.T, !t.m, t.a);
+    rebuildFpBars(); requestPaint(true);
+  };
+  apiGet(`/market/agg-trades?symbol=${encodeURIComponent(S.sym)}&interval=${encodeURIComponent(S.tf)}&barOpen=${barT}`)
+    .then(resp => {
+      if (g !== gen || token !== FP_BF.token) return;
+      const trades = Array.isArray(resp && resp.trades) ? resp.trades : [];
+      const complete = !!(resp && resp.complete === true);
+      const fromTs = (resp && +resp.from_ts > 0) ? +resp.from_ts : barT;
+      let b = fpBarsMap.get(barT);
+      const keepLiqs = b ? { liqs: b.liqs || [], llL: b.llL || 0n, lsL: b.lsL || 0n } : null;
+      const firstPx = trades.length ? +trades[0].p : (b ? +b.c : (+(meta.last) || 0));
+      if (b) fpBarsMap.delete(barT);
+      if (trades.length || keepLiqs) {
+        b = fpNewBar(barT, firstPx > 0 ? firstPx : 1);
+        if (keepLiqs) { b.liqs = keepLiqs.liqs; b.llL = keepLiqs.llL; b.lsL = keepLiqs.lsL; }
+      }
+      let maxA = 0;
+      for (const tr of trades) {
+        const price = +tr.p, qty = +tr.q, ts = +tr.T, aid = +tr.a;
+        if (!(price > 0) || !(qty > 0)) continue;
+        if (!b) b = fpNewBar(barT, price);
+        if (fpBookTrade(b, price, qty, !tr.m)) { if (aid > maxA) maxA = aid; }
+      }
+      if (b) {
+        if (complete) { fpClearPartial(barT); }
+        else { fpMarkPartial(barT, fromTs); }
+      }
+      if (maxA > meta.health.lastAggId) meta.health.lastAggId = maxA;
+      FP_BF.loading = false;
+      const buf = FP_BF.buffer.splice(0);
+      for (const t of buf) fpAddTrade(t.p, t.q, t.T, !t.m, t.a);
+      rebuildFpBars(); requestPaint(true);
+    })
+    .catch(fail);
 }
 function fpApplyKline(c) {
   const b = fpBarsMap.get(c.t);
@@ -6704,9 +6874,10 @@ function updateStepLabel() {
 // ---------------- Footprint analytics ----------------
 function analyzeBar(b, isClosed) {
   const mult = fpStepMult;
-  const key = `${b.t}|${b.rev}|${mult}|${S.fpRatio}|${S.fpMinVol}|${S.fpVaPct}|${S.fpStack}|${isClosed ? 1 : 0}`;
+  const key = `${b.t}|${b.rev}|${mult}|${S.fpRatio}|${S.fpMinVol}|${S.fpVaPct}|${S.fpStack}|${isClosed ? 1 : 0}|${b.pt ? 1 : 0}`;
   const c = fpCache.get(b.t);
   if (c && c.key === key) return c.data;
+  const partial = !!b.pt;
 
   const ld = Number.isFinite(b.ld) ? b.ld : meta.lotDecimals, rowMap = new Map();
   if (b.fp && b.levels.size) {
@@ -6730,7 +6901,7 @@ function analyzeBar(b, isClosed) {
     if (Math.abs(r.delta) > maxDeltaAbs) maxDeltaAbs = Math.abs(r.delta);
   }
   let pocRow = null, vahRow = null, valRow = null;
-  if (pocIdx >= 0) {
+  if (pocIdx >= 0 && !partial) {
     pocRow = rows[pocIdx]; pocRow.isPOC = pocRow.inVA = true;
     let acc = pocRow.tot, lo = pocIdx, hi = pocIdx, targ = totVol * (S.fpVaPct / 100);
     while (acc < targ && (lo > 0 || hi < rows.length - 1)) {
@@ -6743,34 +6914,38 @@ function analyzeBar(b, isClosed) {
   }
   const minR = rows.length ? rows[0].rIdx : 0, maxR = rows.length ? rows[rows.length - 1].rIdx : 0;
   let imbCnt = 0;
-  for (const r of rows) {
-    if (r.rIdx > minR) {
-      const opp = (rowMap.get(r.rIdx - mult) || { bid: 0 }).bid;
-      if (r.ask >= S.fpMinVol && r.ask > 0 && (opp === 0 || r.ask / opp >= S.fpRatio)) { r.buyImb = true; imbCnt++; }
-    }
-    if (r.rIdx < maxR) {
-      const opp = (rowMap.get(r.rIdx + mult) || { ask: 0 }).ask;
-      if (r.bid >= S.fpMinVol && r.bid > 0 && (opp === 0 || r.bid / opp >= S.fpRatio)) { r.sellImb = true; imbCnt++; }
+  if (!partial) {
+    for (const r of rows) {
+      if (r.rIdx > minR) {
+        const opp = (rowMap.get(r.rIdx - mult) || { bid: 0 }).bid;
+        if (r.ask >= S.fpMinVol && r.ask > 0 && (opp === 0 || r.ask / opp >= S.fpRatio)) { r.buyImb = true; imbCnt++; }
+      }
+      if (r.rIdx < maxR) {
+        const opp = (rowMap.get(r.rIdx + mult) || { ask: 0 }).ask;
+        if (r.bid >= S.fpMinVol && r.bid > 0 && (opp === 0 || r.bid / opp >= S.fpRatio)) { r.sellImb = true; imbCnt++; }
+      }
     }
   }
   const stacked = [];
-  for (const side of ['buy', 'sell']) {
-    let run = [];
-    for (const r of rows) {
-      const flag = side === 'buy' ? r.buyImb : r.sellImb;
-      if (flag && (!run.length || r.rIdx === run[run.length - 1].rIdx + mult)) run.push(r);
-      else {
-        if (run.length >= S.fpStack) stacked.push({ side, loP: run[0].price, hiP: FP.tickIdxToPrice(run[run.length - 1].rIdx + mult, meta.tickSpec) });
-        run = flag ? [r] : [];
+  if (!partial) {
+    for (const side of ['buy', 'sell']) {
+      let run = [];
+      for (const r of rows) {
+        const flag = side === 'buy' ? r.buyImb : r.sellImb;
+        if (flag && (!run.length || r.rIdx === run[run.length - 1].rIdx + mult)) run.push(r);
+        else {
+          if (run.length >= S.fpStack) stacked.push({ side, loP: run[0].price, hiP: FP.tickIdxToPrice(run[run.length - 1].rIdx + mult, meta.tickSpec) });
+          run = flag ? [r] : [];
+        }
       }
+      if (run.length >= S.fpStack) stacked.push({ side, loP: run[0].price, hiP: FP.tickIdxToPrice(run[run.length - 1].rIdx + mult, meta.tickSpec) });
     }
-    if (run.length >= S.fpStack) stacked.push({ side, loP: run[0].price, hiP: FP.tickIdxToPrice(run[run.length - 1].rIdx + mult, meta.tickSpec) });
   }
-  const uaHigh = (isClosed && rows.length >= 2 && rows[rows.length - 1].bid > 0 && rows[rows.length - 1].ask > 0) ? rows[rows.length - 1].price + stepPrice() * 0.5 : null;
-  const uaLow = (isClosed && rows.length >= 2 && rows[0].bid > 0 && rows[0].ask > 0) ? rows[0].price + stepPrice() * 0.5 : null;
+  const uaHigh = (!partial && isClosed && rows.length >= 2 && rows[rows.length - 1].bid > 0 && rows[rows.length - 1].ask > 0) ? rows[rows.length - 1].price + stepPrice() * 0.5 : null;
+  const uaLow = (!partial && isClosed && rows.length >= 2 && rows[0].bid > 0 && rows[0].ask > 0) ? rows[0].price + stepPrice() * 0.5 : null;
 
   let div = null, abs = null;
-  if (b.fp && !b.pt && b.v > 0 && b.d != null) {
+  if (b.fp && !partial && b.v > 0 && b.d != null) {
     const dr = b.d / b.v;
     if (b.c > b.o && dr < -0.05) div = 'bear';
     else if (b.c < b.o && dr > 0.05) div = 'bull';
@@ -7167,7 +7342,7 @@ function drawSmcOverlay(g, smc, X, Y, i0, bw, alphaScale) {
   };
   if (S.smcLayers.pd && sw.top != null && sw.bot != null && sw.top > sw.bot && alphaScale > 0.5) {
     const mid = (sw.top + sw.bot) / 2, x0 = clamp(X(Math.min(sw.topI, sw.botI)), L, pr - 20);
-    ctx.setLineDash([4, 4]); ctx.strokeStyle = C.mut + '77'; ctx.beginPath(); ctx.moveTo(x0, Y(mid)); ctx.lineTo(pr, Y(mid)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = withAlpha(C.mut, 0.467); ctx.beginPath(); ctx.moveTo(x0, Y(mid)); ctx.lineTo(pr, Y(mid)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = C.mut; ctx.font = '600 9px Inter, sans-serif'; ctx.textAlign = 'right';
     ctx.fillText('PREMIUM', pr - 5, Y(sw.top) + 10); ctx.fillText('DISCOUNT', pr - 5, Y(sw.bot) - 10);
   }
@@ -7271,7 +7446,7 @@ function drawCandlesticks(g) {
   if (S.boll && I.bb) {
     const pts = k => { const a = []; for (let i = i0; i <= i1; i++) if (I.bb[k][i] != null) a.push([X(i), Y(I.bb[k][i])]); return a; };
     const u = pts('up'), l = pts('lo');
-    if (u.length) { ctx.beginPath(); u.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); l.slice().reverse().forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fillStyle = C.bol + '16'; ctx.fill(); }
+    if (u.length) { ctx.beginPath(); u.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); l.slice().reverse().forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fillStyle = withAlpha(C.bol, 0.086); ctx.fill(); }
     for (const k of ['up', 'mid', 'lo']) { const a = pts(k); ctx.beginPath(); a.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = C.bol; ctx.lineWidth = k === 'mid' ? 1.1 : 0.8; ctx.stroke(); }
   }
   if (S.type === 'candle' || S.type === 'hollow') {
@@ -7286,7 +7461,7 @@ function drawCandlesticks(g) {
   } else {
     ctx.beginPath(); for (let i = i0; i <= i1; i++) i === i0 ? ctx.moveTo(X(i), Y(candles[i].c)) : ctx.lineTo(X(i), Y(candles[i].c));
     ctx.strokeStyle = C.acc; ctx.lineWidth = 1.8; ctx.stroke();
-    if (S.type === 'area') { ctx.lineTo(X(i1), pB); ctx.lineTo(X(i0), pB); ctx.closePath(); ctx.fillStyle = C.acc + '22'; ctx.fill(); }
+    if (S.type === 'area') { ctx.lineTo(X(i1), pB); ctx.lineTo(X(i0), pB); ctx.closePath(); ctx.fillStyle = withAlpha(C.acc, 0.133); ctx.fill(); }
   }
   if (S.vwap && I.vwap) { ctx.beginPath(); for (let i = i0; i <= i1; i++) i === i0 ? ctx.moveTo(X(i), Y(I.vwap[i])) : ctx.lineTo(X(i), Y(I.vwap[i])); ctx.strokeStyle = C.vwap; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
   for (const em of S.emas) {
@@ -7321,7 +7496,7 @@ function drawCandlesticks(g) {
     const { t: vt, b: vb } = sub.vol; ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(L, vt - 3); ctx.lineTo(W, vt - 3); ctx.stroke();
     let mv = 1; for (let i = i0; i <= i1; i++) mv = Math.max(mv, candles[i].v);
     const Yv = v => vb - 2 - (v / mv) * Math.max(10, vb - vt - 14);
-    for (let i = i0; i <= i1; i++) { ctx.fillStyle = (candles[i].c >= candles[i].o ? C.up : C.dn) + '88'; ctx.fillRect(Math.round(X(i) - bodyW / 2), Yv(candles[i].v), bodyW, Math.max(1, vb - Yv(candles[i].v))); }
+    for (let i = i0; i <= i1; i++) { ctx.fillStyle = withAlpha(candles[i].c >= candles[i].o ? C.up : C.dn, 0.533); ctx.fillRect(Math.round(X(i) - bodyW / 2), Yv(candles[i].v), bodyW, Math.max(1, vb - Yv(candles[i].v))); }
     ctx.fillStyle = C.mut; ctx.font = '600 9.5px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`VOL ${fv(lc.v)}`, L + 6, vt + 8);
   }
   if (S.macd && sub.macd) {
@@ -7329,7 +7504,7 @@ function drawCandlesticks(g) {
     let mLo = 0, mHi = 0; for (let i = i0; i <= i1; i++) for (const v of [I.macd.macd[i], I.macd.signal[i], I.macd.hist[i]]) if (v != null) { mLo = Math.min(mLo, v); mHi = Math.max(mHi, v); }
     const pad = (mHi - mLo) * 0.14 || 1e-6; mLo -= pad; mHi += pad;
     const Ym = v => mt + 12 + (mHi - v) / (mHi - mLo) * Math.max(10, mb - mt - 16), y0 = Ym(0);
-    for (let i = i0; i <= i1; i++) { const h = I.macd.hist[i]; if (h == null) continue; ctx.fillStyle = (h >= 0 ? C.up : C.dn) + 'aa'; const yh = Ym(h); ctx.fillRect(Math.round(X(i) - bodyW / 2), Math.min(yh, y0), bodyW, Math.max(1, Math.abs(yh - y0))); }
+    for (let i = i0; i <= i1; i++) { const h = I.macd.hist[i]; if (h == null) continue; ctx.fillStyle = withAlpha(h >= 0 ? C.up : C.dn, 0.667); const yh = Ym(h); ctx.fillRect(Math.round(X(i) - bodyW / 2), Math.min(yh, y0), bodyW, Math.max(1, Math.abs(yh - y0))); }
     const drawL = (arr, col) => { ctx.beginPath(); let p = false; for (let i = i0; i <= i1; i++) { if (arr[i] == null) { p = false; continue; } p ? ctx.lineTo(X(i), Ym(arr[i])) : ctx.moveTo(X(i), Ym(arr[i])); p = true; } ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke(); };
     drawL(I.macd.signal, C.msig); drawL(I.macd.macd, C.macd);
     ctx.fillStyle = C.mut; ctx.font = '600 9.5px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`MACD(${S.macdCfg.join(',')})`, L + 6, mt + 8);
@@ -7593,9 +7768,19 @@ function drawFootprint(g) {
         }
       }
     }
-    if (b.pt && barW >= 24) {
-      ctx.fillStyle = C.gold; ctx.beginPath();
-      ctx.arc(boxL + boxW - 4, Math.max(T + 6, hiY - 5), 2.5, 0, Math.PI * 2); ctx.fill();
+    if (b.pt) {
+      const since = +(b.ptSince || b.t) || b.t;
+      const sd = new Date(since), su = S.tzMode === 'utc';
+      const hhmm = `${pad(su ? sd.getUTCHours() : sd.getHours())}:${pad(su ? sd.getUTCMinutes() : sd.getMinutes())}`;
+      const plbl = `Order flow since ${hhmm}`;
+      if (barW >= 24) {
+        ctx.fillStyle = C.gold; ctx.beginPath();
+        ctx.arc(boxL + boxW - 4, Math.max(T + 6, hiY - 5), 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      if (barW >= 54) {
+        ctx.fillStyle = C.gold; ctx.font = `700 ${barW >= 72 ? 8.5 : 7.5}px Inter, sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(plbl, cx, Math.max(T + 11, hiY - 7));
+      }
     }
     if (S.fpLayers.badges && barW >= 36) {
       ctx.font = '700 8.5px Inter, sans-serif'; ctx.textAlign = 'center';

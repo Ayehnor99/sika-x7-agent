@@ -151,6 +151,11 @@ def redact_text(value: Any, *, limit: int = 240, single_line: bool = True) -> st
 
 
 _PLAIN_CODE_RE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,63}$")
+_UNSAFE_DETAIL_RE = re.compile(
+    r"(?i)(\btraceback\b|\bfile\s+\"|\.env\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|"
+    r"\b(?:authorization|bearer)\b|https?://|[/\\][\w.-]+[/\\]|"
+    r"\bline\s+\d+\b|\bexception\b|\berror\s*:)"
+)
 
 
 def user_message_for_code(code: str) -> str:
@@ -179,8 +184,11 @@ def safe_exception_code(exc: BaseException, default: str = "invalid_request") ->
 def error_payload(detail: Any, *, code: str | None = None) -> dict[str, Any]:
     """Build a FastAPI-compatible error body with a safe user message.
 
-    ``detail`` is preserved for existing API consumers/tests. ``code`` and
-    ``message`` are always safe to render in the UI.
+    ``detail`` is preserved only when it is a stable code or a sanitised plain
+    sentence (for legacy validation messages). Anything that looks like a
+    secret, URL, env-var name, path, stack trace, or raw exception is replaced
+    with the generic code/message pair so no raw exception text can leak via
+    either field.
     """
     if isinstance(detail, str):
         key = code or detail
@@ -190,10 +198,23 @@ def error_payload(detail: Any, *, code: str | None = None) -> dict[str, Any]:
                 "code": key,
                 "message": user_message_for_code(detail),
             }
+        clean = redact_text(detail, limit=200)
+        unsafe = (
+            not clean
+            or clean != detail.strip()
+            or bool(_UNSAFE_DETAIL_RE.search(clean))
+        )
+        if not unsafe:
+            return {
+                "detail": clean,
+                "code": code or "invalid_request",
+                "message": clean,
+            }
+        safe_code = code or "invalid_request"
         return {
-            "detail": detail,
-            "code": code or "invalid_request",
-            "message": redact_text(detail, limit=200),
+            "detail": safe_code,
+            "code": safe_code,
+            "message": user_message_for_code(safe_code),
         }
     fallback = code or "invalid_request"
     return {

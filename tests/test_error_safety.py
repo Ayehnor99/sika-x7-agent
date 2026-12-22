@@ -65,6 +65,45 @@ def test_redacting_filter_scrubs_message_and_traceback(monkeypatch):
     assert "key=[redacted]" in rendered
 
 
+def test_error_payload_never_echoes_dangerous_detail(monkeypatch):
+    secret = "AIzaFAKE_KEY_VALUE_1234567890"
+    monkeypatch.setenv("YOUTUBE_API_KEY", secret)
+    for raw in (
+        f"upstream exploded https://www.googleapis.com/youtube/v3/search?key={secret}",
+        "YOUTUBE_API_KEY is missing",
+        "Traceback (most recent call last): File \"/srv/app.py\", line 12",
+        f"provider failed with {secret}",
+        "see /home/user/project/.env for details",
+    ):
+        body = error_payload(raw)
+        blob = str(body)
+        assert body["detail"] == "invalid_request", body
+        assert body["code"] == "invalid_request"
+        assert raw not in blob and secret not in blob
+        assert "YOUTUBE_API_KEY" not in blob
+        assert "File \"" not in blob and "Traceback" not in blob
+
+    safe = error_payload("No non-zero positions provided.")
+    assert safe == {
+        "detail": "No non-zero positions provided.",
+        "code": "invalid_request",
+        "message": "No non-zero positions provided.",
+    }
+
+
+def test_ui_error_table_covers_every_backend_code():
+    import re
+
+    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    block = html.split("const ERROR_TEXT = {", 1)[1].split("\n  };", 1)[0]
+    keys = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:'([^']+)'|([A-Za-z0-9_]+))\s*:", block, re.M)
+    }
+    missing = set(ERROR_MESSAGES) - keys
+    assert not missing, f"UI ERROR_TEXT missing backend codes: {sorted(missing)}"
+
+
 def test_error_payload_keeps_detail_and_adds_plain_message():
     body = error_payload("market_data_failed")
     assert body["detail"] == "market_data_failed"

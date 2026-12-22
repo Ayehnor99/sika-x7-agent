@@ -2,26 +2,26 @@
 
 Executor: DeepSeek in OpenCode
 Started: 2026-12-22
-Repo state: **not a git repository** (`git status` → fatal). No `docs/` directory existed.
-`docs/SIKA_X7_NEXT_GUIDE.md` did not exist; the guide supplied in the session is the source of truth.
-`.gitignore` already excludes `.env`, `.run/`, databases, logs and caches.
+Repo state: Git initialized locally (baseline commit `99b23ae`, branch `hardening/frontend-upgrade`).
+Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo on 2026-12-22).
 
 ## Phase 0 — Baseline, security leaks, wrong data, source bugs
 
 - [x] 0.0 Baseline snapshot (`tests/baselines/`, 9 viewports × dark/light) + this file
-- [ ] 0.1 Partial footprint bar (backend aggTrades backfill + frontend `pt`)
-- [ ] 0.2 Invented values on OHLC bars (`tbv`, `minD`, `maxD`, `null` → `—`)
-- [ ] 0.3 Raw upstream error leaks + key redaction (backend + frontend)
-- [ ] 0.4 Calendar-aware time axis + UTC/Local toggle
-- [ ] 0.5 Liquidation diamonds gutter
-- [ ] 0.6 Dead / low-precision metrics (`tps`, spread)
-- [ ] 0.7 Verified source bugs (`saveSpeechSettings`, `cvdTotal`, music status, chart z-index)
+- [x] 0.1 Partial footprint bar (backend aggTrades backfill + frontend `pt`)
+- [x] 0.2 Invented values on OHLC bars (`tbv`, `minD`, `maxD`, `null` → `—`)
+- [x] 0.3 Raw upstream error leaks + key redaction (backend + frontend)
+- [x] 0.4 Calendar-aware time axis + UTC/Local toggle
+- [x] 0.5 Liquidation diamonds gutter
+- [x] 0.6 Dead / low-precision metrics (`tps`, spread)
+- [x] 0.7 Verified source bugs (`saveSpeechSettings`, `cvdTotal`, music status, chart z-index)
+- [x] Phase 0 gate: `withAlpha()` canvas helper, backend/frontend error-code parity, JS unit tests
 
 ## Phase 1A — CSS layer consolidation & dead code removal
 - [ ] Pending owner approval after Phase 0
 
 ## Phase 1B — Module split, self-hosted fonts, strict CSP
-- [ ] Pending
+- [ ] Pending (needs owner decision: Vite vs esbuild before adding build tooling)
 
 ## Phase 2 — App shell grid, unified right dock, zero empty space
 - [ ] Pending
@@ -39,17 +39,122 @@ Repo state: **not a git repository** (`git status` → fatal). No `docs/` direct
 - [ ] Pending
 
 ## Phase 7 — GitHub open-source contribution standards
-- [ ] Pending
+- [ ] Pending (LICENSE choice needs owner decision)
+
+---
+
+## Phase 0 implementation notes
+
+### 0.1 Partial footprint bar
+- Backend: `/fapi/v1/aggTrades` whitelisted; `MarketData.agg_trades_backfill()` paginates from the bar open with:
+  - max 4 pages × 1000 trades per call (`_AGG_TRADES_MAX_PAGES`)
+  - 2.0s wall-clock budget (`_AGG_TRADES_BUDGET_S`)
+  - rolling per-process page budget: 60 pages/min (`_AGG_BUDGET_MAX_PAGES`; half of Binance's 2400/min weight quota)
+  - 1s page cache; returns `{trades, complete, from_ts, bar_open, to_ts, count}`
+  - New authenticated route: `GET /api/market/agg-trades?symbol=&interval=&barOpen=`
+- Frontend (`sika_x7_ui.html`):
+  - `fpStartBackfill()` runs on load/reconnect; WS aggTrades are buffered while backfill is in flight, then replayed with normal id dedup.
+  - `pt=true` set when backfill fails/incomplete, WS disconnects/reconnects, or `gapEvents` increments; backfill resets the bar from raw trades (preserving liquidation totals) and clears `pt` when complete.
+  - Partial bars render `Order flow since HH:MM` (timezone-aware) and suppress DIV / ABS / POC / imbalance / stacked / UA analytics.
+  - Pulse Bar Vol and CVD use kline volume + taker delta (`fpResolveBarTotals`) for `pt` bars.
+- Tests: `tests/test_market_backfill.py` (complete multi-page, page cap, rate budget, validation, route auth/error safety), `tests-js/phase0.test.mjs` (partial-vs-kline totals), `tests/test_phase0_ui.py`.
+
+### 0.2 Invented values on OHLC bars
+- `tbv` null guard and `null` → `—` retained; `fpResolveBarTotals()` centralizes the null-safe totals for footprint and OHLC bars; `#pkMinMax` and footprint stats table show `—` when unknown.
+
+### 0.3 Raw upstream error leaks + key redaction
+- `src/sika_x7_agent/error_safety.py`: `ERROR_MESSAGES`, `error_payload`, `redact_text`, `SecretRedactingFilter`, `install_redacting_filter`.
+- `error_payload` now refuses to echo arbitrary/unsafe detail text into either `detail` or `message` (URLs with queries, env-var names, paths, tracebacks, raw secrets, raw exceptions are replaced with safe code/message).
+- FastAPI HTTPException + RequestValidationError handlers return `{detail, code, message}`; log redaction filter installed on app/server handlers.
+- Frontend `ERROR_TEXT`/`mapErrorCode` now lives in the testable `phase0-math` module and covers every backend `ERROR_MESSAGES` key (parity test in `tests/test_error_safety.py`).
+- `/api/video/search`, `/api/video/feed`, `/api/video/refresh`, `/api/video/music`, fundamentals, and risk routes return safe codes, never provider exception strings.
+
+### 0.4–0.7
+- `formatAxisTick()` day/month/year boundary labels + `formatFullTime()`; `#bTz` UTC/LOCAL toggle persisted in the existing `sika_x7` store (`S.tzMode`).
+- Liquidation diamonds aggregate per `(bar, priceRow)` in a 7px gutter (when `barW >= 62`) with count/USD in hover/tap HUD.
+- `rollTps()` computes rolling 5s tps; spread shows 2-decimal bps plus tick count.
+- `saveSpeechSettings()` uses `apiJson`; `cvdTotal` declared at module scope; `playMusicIndex()` updates `benMusStatus` to “Now playing”; `.chart-stage::after` z-index lowered to `1`.
+- `withAlpha(color, alpha)` added to `phase0-math` and all 6 raw hex-alpha canvas concatenations replaced.
 
 ---
 
 ## Evidence log
 
-### 0.0 Baseline (before any edit)
-Command: `node /tmp/opencode/phase0_baseline.mjs`
-Output: `tests/baselines/phase0-baseline.json`
-- 9 viewports captured in dark + light: `360×740`, `390×844`, `844×390`, `768×1024`, `1024×768`, `1366×768`, `1440×900`, `1920×1080`, `2560×1440`.
-- `problemCount: 0` (no console errors or uncaught exceptions on load).
-- No horizontal overflow at any viewport (`scrollW == innerW`).
-- Known baseline quirk: `844×390` landscape hides the deck (`#benBar` and `.pulse-card` rect `0×0`); Phase 4 owns that layout.
-- Known baseline quirk: at `1366×768` the deck grows from `176px` (dark) to `208px` (light); investigate during Phase 3/5 if it persists.
+### Git baseline
+```
+git init -b main && git add -A && git commit -m "chore: import sika_x7 baseline"
+99b23ae chore: import sika_x7 baseline
+git checkout -b hardening/frontend-upgrade
+```
+No `.env`, database, log or `.run/` files are tracked (`.gitignore` verified).
+
+### Backend + Python tests
+```
+uv run pytest -o addopts='' -q --disable-warnings
+309 passed, 264 warnings in 25.54s
+```
+```
+uv run ruff check src/sika_x7_agent/error_safety.py src/sika_x7_agent/market_data.py \
+  src/sika_x7_agent/api/app.py src/sika_x7_agent/clients/binance_public.py \
+  tests/test_market_backfill.py tests/test_error_safety.py tests/test_phase0_ui.py
+All checks passed!
+```
+Repo-wide `uv run ruff check src tests` still reports **70 pre-existing errors** (62 auto-fixable) — outside Phase 0 scope; clean before Phase 7 CI gate.
+
+### Frontend unit tests (Node built-in test runner, no new dependencies)
+```
+node --test tests-js/phase0.test.mjs
+tests 6, pass 6, fail 0
+```
+Covers `withAlpha`, `fv(null)→—`, `formatAxisTick` midnight/month/year rollover, `mapErrorCode`, `fpResolveBarTotals` partial/complete/OHLC paths, `rollTps` 5s window.
+
+### Inline JS syntax check
+All 8 inline `<script>` blocks extracted and checked with `node --check`: **8 OK, 0 failed**.
+
+### Baseline capture (Phase 0.0, pre-edit references)
+```
+node /tmp/opencode/phase0_baseline.mjs   (script copied to tests/baselines/capture_phase0_baseline.mjs)
+tests/baselines/phase0-baseline.json
+9 viewports × dark/light PNGs; problemCount: 0; scrollW == innerW everywhere.
+```
+Known baseline quirks:
+- `844×390`: deck (`#benBar`, `.pulse-card`) rendered `0×0` (Phase 4 owns landscape layout).
+- `1366×768`: light deck was `208px` tall in the first capture; re-capture after Phase 0 shows `176px` dark + light (no console problems). Keep an eye on this in Phase 3/5.
+
+### Post-Phase-0 live smoke (after restarting server)
+```
+curl -s http://127.0.0.1:8060/health  -> 200 {"status":"ok"}
+SIKA_BASELINE_OUT=/tmp/opencode/phase0_after node tests/baselines/capture_phase0_baseline.mjs
+capturedAt 2026-12-22T12:58:32.087Z problemCount 0 consoleProblems []
+```
+Post-change screenshots: `/tmp/opencode/phase0_after/*.png` (9 viewports × dark/light; not committed).
+Live footprint-mode smoke (`node /tmp/opencode/smoke_fp.mjs`):
+```
+fpOn: true, pkVol: "10.04K", pkMinMax: "+1.4/-178.0",
+agg: "Ask Lift 45% (4.50K)", flow: "Flow 37.4/s",
+legend: "V 10.03K · Δ -1.03K (-10.2%)", probs: []
+```
+Screenshot saved to `/tmp/opencode/phase0_after/fp-mode-dark.png`.
+
+### Live backfill endpoint check
+```
+GET /api/market/agg-trades?symbol=BTCUSDT&interval=1m&barOpen=<current 1m open>
+200 {"count":482,"complete":true,"from_ts":1797944280000,"bar_open":1797944280000}
+```
+### Server restart
+Running process restarted at 2026-12-22 07:58 local: PID `290205`, `127.0.0.1:8060`, `.run/server.pid` refreshed (previous stale pidfile pointed at dead PID `164233`; old process from 05:15 was running pre-Phase-0 backend code).
+
+## Files touched in Phase 0 completion
+- `AGENTS.md`, `docs/SIKA_X7_NEXT_GUIDE.md` (new; saved owner rules + guide)
+- `src/sika_x7_agent/clients/binance_public.py` (aggTrades whitelist)
+- `src/sika_x7_agent/market_data.py` (bounded aggTrades backfill)
+- `src/sika_x7_agent/api/app.py` (`/api/market/agg-trades`)
+- `src/sika_x7_agent/error_safety.py` (sanitised error payloads)
+- `src/sika_x7_agent/api/static/sika_x7_ui.html` (phase0-math helpers, withAlpha, partial bar/backfill, error map parity)
+- `tests/test_market_backfill.py`, `tests/test_error_safety.py`, `tests/test_phase0_ui.py`
+- `tests-js/phase0.test.mjs`
+- `tests/baselines/capture_phase0_baseline.mjs`
+- `docs/HARDENING_STATUS.md`
+
+## Next gate
+**STOP for owner approval before Phase 1A.** Phase 1B also needs the owner's bundler choice (Vite vs esbuild) before any build tooling is added.

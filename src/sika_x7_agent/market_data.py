@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections import deque
 from typing import Any
 
 from .indicators import (
@@ -33,6 +34,14 @@ _OI_TTL_S = 10.0
 _MOVERS_TTL_S = 15.0
 _POSITIONING_TTL_S = 30.0
 _SPEC_TTL_S = 3600.0
+_AGG_TRADES_TTL_S = 1.0
+_AGG_TRADES_PAGE_LIMIT = 1000
+_AGG_TRADES_MAX_PAGES = 4
+_AGG_TRADES_BUDGET_S = 2.0
+# Protect the shared Binance IP budget: /fapi/v1/aggTrades costs weight 20,
+# so cap at 60 pages/min (1200 weight) — half of the documented 2400/min IP quota.
+_AGG_BUDGET_WINDOW_S = 60.0
+_AGG_BUDGET_MAX_PAGES = 60
 
 
 def _number(value: Any) -> float | None:
@@ -244,6 +253,7 @@ class MarketData:
         self.client = client
         self._cache: dict[tuple[str, tuple[tuple[str, Any], ...]], tuple[float, Any]] = {}
         self._lock = threading.Lock()
+        self._agg_budget: deque[float] = deque()
 
     def clear_cache(self) -> None:
         with self._lock:
@@ -291,6 +301,143 @@ class MarketData:
         if not isinstance(raw, list):
             raise RuntimeError("unexpected klines payload")
         return raw
+
+    def _consume_agg_page_budget(self) -> bool:
+        """Reserve one upstream aggTrades page from the rolling per-process budget."""
+        now = time.monotonic()
+        with self._lock:
+            while self._agg_budget and now - self._agg_budget[0] >= _AGG_BUDGET_WINDOW_S:
+                self._agg_budget.popleft()
+            if len(self._agg_budget) >= _AGG_BUDGET_MAX_PAGES:
+                return False
+            self._agg_budget.append(now)
+            return True
+
+    def agg_trades_backfill(
+        self,
+        symbol: str,
+        interval: str,
+        bar_open: int | None = None,
+        *,
+        now_ms: int | None = None,
+        max_pages: int = _AGG_TRADES_MAX_PAGES,
+    ) -> dict[str, Any]:
+        """Backfill the current (or supplied) bar from its open via aggTrades.
+
+        Bounded by ``max_pages`` (1000 trades/page), a wall-clock budget and a
+        rolling per-process page budget so short timeframes cannot hammer the
+        upstream rate limit. Returns ``complete: False`` with the prefix of
+        trades retrieved whenever a cap is hit; the UI then marks the bar
+        partial instead of pretending it has complete order flow.
+        """
+        if interval not in VALID_INTERVALS:
+            raise ValueError("unsupported interval")
+        sym = str(symbol).upper()
+        ivm = INTERVAL_MS[interval]
+        now = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        if now <= 0:
+            raise ValueError("now_ms must be positive")
+        if bar_open is None:
+            start_ms = (now // ivm) * ivm
+        else:
+            start_ms = int(bar_open)
+            if start_ms <= 0 or start_ms > now:
+                raise ValueError("barOpen out of range")
+            # Only the active/recent bar is eligible (also covers 1w/1M opens).
+            if now - start_ms > ivm * 2:
+                raise ValueError("barOpen too old")
+
+        pages = max(1, min(int(max_pages), 10))
+        deadline = time.monotonic() + _AGG_TRADES_BUDGET_S
+        trades: list[dict[str, Any]] = []
+        complete = False
+        cursor: int | None = None
+        last_id = 0
+
+        for page_no in range(pages):
+            if time.monotonic() >= deadline:
+                break
+            if not self._consume_agg_page_budget():
+                break
+            params: dict[str, Any] = {
+                "symbol": sym,
+                "limit": _AGG_TRADES_PAGE_LIMIT,
+            }
+            if cursor is None:
+                params["startTime"] = start_ms
+            else:
+                params["fromId"] = cursor
+            raw = self._cached_request(
+                "/fapi/v1/aggTrades", params, _AGG_TRADES_TTL_S
+            )
+            if not isinstance(raw, list):
+                raise RuntimeError("unexpected aggTrades payload")
+            if not raw:
+                complete = True
+                break
+
+            page_last_a = 0
+            page_last_t = 0
+            for item in raw:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    aid = int(item.get("a"))
+                    price = float(item.get("p"))
+                    qty = float(item.get("q"))
+                    ts = int(item.get("T"))
+                except (TypeError, ValueError):
+                    continue
+                if aid <= 0 or ts < start_ms or price <= 0 or qty <= 0:
+                    continue
+                if not math.isfinite(price) or not math.isfinite(qty):
+                    continue
+                trades.append(
+                    {
+                        "a": aid,
+                        "p": str(item.get("p")),
+                        "q": str(item.get("q")),
+                        "T": ts,
+                        "m": bool(item.get("m")),
+                    }
+                )
+                if aid > page_last_a:
+                    page_last_a = aid
+                if ts > page_last_t:
+                    page_last_t = ts
+
+            if len(raw) < _AGG_TRADES_PAGE_LIMIT:
+                complete = True
+                break
+            if page_last_a <= last_id:
+                break
+            last_id = page_last_a
+            if page_last_t >= now:
+                complete = True
+                break
+            cursor = page_last_a + 1
+            if page_no == pages - 1:
+                break
+
+        # De-duplicate defensively in case of overlapping pages/upstream retries.
+        seen: set[int] = set()
+        unique: list[dict[str, Any]] = []
+        for tr in trades:
+            if tr["a"] in seen:
+                continue
+            seen.add(tr["a"])
+            unique.append(tr)
+        unique.sort(key=lambda tr: tr["a"])
+        return {
+            "symbol": sym,
+            "interval": interval,
+            "bar_open": start_ms,
+            "from_ts": start_ms,
+            "to_ts": now,
+            "trades": unique,
+            "count": len(unique),
+            "complete": complete,
+        }
 
     def chart_brief(
         self, symbol: str, interval: str, *, now_ms: int | None = None

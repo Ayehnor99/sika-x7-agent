@@ -1564,6 +1564,22 @@ def create_app(
         except Exception as e:  # noqa: BLE001
             raise HTTPException(status_code=502, detail="market_data_failed") from e
 
+    @app.get("/api/market/agg-trades", dependencies=[Depends(auth)])
+    def market_agg_trades(
+        symbol: str = Query(pattern=SYMBOL_PATTERN),
+        interval: str = Query(default="4h"),
+        barOpen: int | None = Query(default=None, ge=1),
+    ) -> dict:
+        check_interval(interval)
+        try:
+            return require_market_data().agg_trades_backfill(symbol, interval, barOpen)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail="invalid_market_request") from e
+        except HTTPException:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail="market_data_failed") from e
+
     @app.get("/api/market/spec", dependencies=[Depends(auth)])
     def market_spec(symbol: str = Query(pattern=SYMBOL_PATTERN)) -> dict:
         try:
