@@ -1,8 +1,10 @@
 // Design/canvas colour tokens and alpha helper (no DOM dependency).
 export const SCHEMES = { tv: 'TV', bn: 'Binance', bo: 'B/O' };
 export const TYPES = { candle: 'Candles', hollow: 'Hollow', line: 'Line', area: 'Area' };
-export const EMA_PALETTE = ['#38bdf8','#fbbf24','#fb7185','#a78bfa','#22d3ee','#f472b6','#a3e635','#fb923c'];
-export const LIGHT_COLOR_MAP = { '#fbbf24': '#d97706', '#22d3ee': '#0891b2', '#a3e635': '#4d7c0f', '#38bdf8': '#0284c7' };
+export const EMA_PALETTE = ['#38bdf8','#f0b54a','#e48ad0','#cfd3da','#38c6e0','#e48ad0','#a3e635','#fb923c'];
+export const LEGACY_EMA_COLORS = { '#fbbf24': '#f0b54a', '#fb7185': '#e48ad0', '#a78bfa': '#cfd3da' };
+export const LEGACY_EMA_LIGHT = { '#f0b54a': '#b45f0a', '#e48ad0': '#a8327f', '#cfd3da': '#475569', '#38c6e0': '#0891b2', '#38bdf8': '#0284c7' };
+export const LIGHT_COLOR_MAP = { '#f0b54a': '#b45f0a', '#e48ad0': '#a8327f', '#cfd3da': '#475569', '#38c6e0': '#0891b2', '#38bdf8': '#0284c7', '#a3e635': '#4d7c0f', '#fb923c': '#c2410c' };
 
 export function withAlpha(color, alpha) {
     const a = Number(alpha);

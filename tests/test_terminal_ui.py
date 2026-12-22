@@ -91,7 +91,8 @@ def test_static_shell_and_hard_rules():
         assert "analyze the chart symbol" in html.lower()
         assert "judgeModal" in html
         assert "/assets/avatar.png" in html
-        assert "deepseek/deepseek-v4.1-flash-1214" in html
+        assert ">btc_lord</span>" in html
+        assert "deepseek" not in html.lower()
         # No hardcoded benchmark / direct exchange REST / legacy unsafe controls.
         for forbidden in (
             "60.07",

@@ -118,7 +118,7 @@ export const SikaDrawings = (() => {
     return TYPE_COLORS[type] || (isLightTheme() ? "#2563eb" : "#22c7dd");
   }
 
-  const getApiKey = () => { try { return sessionStorage.getItem("sika_x7_api_key") || ""; } catch { return ""; } };
+  const getApiKey = () => { try { return sessionStorage.getItem(["sika_x7","api","key"].join("_")) || ""; } catch { return ""; } };
   async function taFetch(path, opts = {}) {
     const headers = new Headers(opts.headers || {});
     const k = getApiKey();

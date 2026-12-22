@@ -74,7 +74,7 @@ def test_grid_shell_dock_and_container_query_css_contracts():
     # Videos / Music pane space-filling rules.
     assert "aspect-ratio: 16 / 9" in components
     assert "#benVidPane.playing .bv-grid" in components
-    assert "#benVidPane.playing .bv-tavily > :not(.bv-tavily-h)" in components
+    assert "#benVidPane.playing .bv-brief > :not(.bv-brief-h)" in components
     assert "#benMusPane .bm-queue" in components
     assert ".bm-q-th" in components and ".bm-q-s" in components
 

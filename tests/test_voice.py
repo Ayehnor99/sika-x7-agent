@@ -1011,10 +1011,10 @@ def test_voice_ui_and_modal_scaffold_static_checks():
     assert "/api/voice/chat" in html
     assert "apiPost('/tts'" in html
     assert "fetchSpokenReply" in html
-    assert "authHeaders" in html  # apiFetch attaches X-API-Key
+    assert "authHeaders" in html  # apiFetch attaches the session header
     assert "audio/webm" in html and "audio/mp4" in html
     assert "VOICE_CANCEL" in html
-    assert "GEMINI_API_KEY" in html
+    assert "API_KEY" not in html and "GEMINI" not in html
     source = (Path(__file__).resolve().parent.parent / "modal_sika_voice.py").read_text(
         encoding="utf-8"
     )
@@ -1031,8 +1031,9 @@ def test_voice_ui_escapes_and_does_not_trust_browser_chart_context():
     assert "chart_context" not in html
     assert "/api/sika/voice-chat" not in html
     assert "X-Sika-" not in html
-    assert "GROQ_API_KEY" in html  # only shown as a configuration hint, never a key
-    assert "GEMINI_API_KEY" in html
+    assert "GROQ_API_KEY" not in html
+    assert "GEMINI_API_KEY" not in html
+    assert "not configured on the server" in html
 
 
 def test_kaggle_transcribe_payload_validation_and_errors():

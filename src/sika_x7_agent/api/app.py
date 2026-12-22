@@ -130,6 +130,7 @@ class VideoSearchBody(Strict):
     query: str = Field(default="", max_length=200)
     coin: str | None = Field(default=None, max_length=20)
     fire_tavily: bool = False
+    with_brief: bool = False
     force_youtube: bool = False
     max_results: int = Field(default=6, ge=1, le=10)
 
@@ -1816,7 +1817,7 @@ def create_app(
             return service.video_search(
                 body.query,
                 coin=body.coin,
-                fire_tavily=body.fire_tavily,
+                fire_tavily=(body.fire_tavily or body.with_brief),
                 force_youtube=body.force_youtube,
                 max_results=body.max_results,
             )
@@ -1908,6 +1909,7 @@ def create_app(
             from .. import news_catalyst_tool as nct
 
             out["tavily_usage"] = nct.get_tavily_usage_today()
+            out["web_usage"] = out["tavily_usage"]
         except Exception:  # noqa: BLE001
             pass
         return out

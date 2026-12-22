@@ -564,5 +564,5 @@ def test_structure_api_route_auth_validation_and_failures():
 
 def test_ui_exposes_smc_prompt():
     html = ui_source_text()
-    assert "SMC / OB-FVG" in html
-    assert "order blocks, FVGs, EQH/EQL pools" in html
+    assert "Order blocks, FVGs" in html
+    assert "EQH/EQL pools" in html and "premium/discount zone" in html

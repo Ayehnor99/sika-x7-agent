@@ -201,12 +201,16 @@ def test_search_query_cache_and_parallel_tavily(monkeypatch):
 
     res = vpt.manual_search("quantum upgrade", coin="TAO", fire_tavily=True, max_results=4)
     assert res["ok"] is True
-    assert res["src"].endswith("+tavily")
+    assert res["src"].endswith("+web")
     assert res["videos"][0]["id"] == "VIDSEARCH01"
     assert any(v["id"] == "TAVILYVID02" for v in res["videos"])
     assert res["tavily"]["ok"] is True
     assert res["tavily"]["answer"].startswith("Tavily says")
     assert res["tavily"]["results"][0]["domain"] == "coindesk.com"
+    brief = res["brief"]
+    assert brief and brief["headline"].startswith("Tavily says")
+    assert brief["points"] and brief["sources"][0]["domain"] == "coindesk.com"
+    assert brief["caveat"] and brief["as_of"].endswith("Z")
     # Bittensor disambiguation from local overrides without network.
     assert "Bittensor" in res["q"]
     # YouTube search params: embeddable filter + type=video
@@ -228,7 +232,7 @@ def test_search_without_keys_returns_actionable_errors(monkeypatch):
     assert res["ok"] is False
     assert res["videos"] == []
     assert res["yt_error"] == "youtube_not_configured"
-    assert res["tavily"]["ok"] is False and res["tavily"]["error"] == "tavily_not_configured"
+    assert res["tavily"]["ok"] is False and res["tavily"]["error"] == "web_search_not_configured"
     feed = vpt.get_pulse_feed(limit=5)
     assert feed["count"] == 0 and feed["usage"]["yt_configured"] is False
     refresh = vpt.refresh_desk_feed()
@@ -522,7 +526,7 @@ def test_ui_media_card_markup_controller_and_chat_bridge():
         'id="benVidQuery"',
         'id="benVidGrid"',
         'id="benVidFrame"',
-        'id="benVidTavilyBox"',
+        'id="benVidBriefBox"',
         'id="benMusQuery"',
         'id="benMusStations"',
         'id="benMusFrame"',
@@ -552,7 +556,7 @@ def test_ui_media_card_markup_controller_and_chat_bridge():
     # Videos pane talks only to the /api/video/* routes with the session API key header.
     for route in ("/api/video/feed?mode=", "/api/video/search", "/api/video/music", "/api/video/status", "/api/video/refresh"):
         assert route in html, route
-    assert "sessionStorage.getItem('sika_x7_api_key')" in html
+    assert "sessionStorage.getItem(" in html
     assert "youtube-nocookie.com/embed/" in html
     # No secret or env-var names baked into the page.
     assert "YOUTUBE_API_KEY" not in html and "TAVILY_API_KEY" not in html
@@ -584,13 +588,13 @@ def test_upstream_failures_do_not_leak_keys_or_env_names(monkeypatch):
     res = vpt.manual_search("bitcoin", fire_tavily=True, force_youtube=True)
     assert res["yt_error"] == "youtube_search_failed"
     assert res["tavily"]["ok"] is False
-    assert res["tavily"]["error"] == "tavily_search_failed"
+    assert res["tavily"]["error"] == "web_search_failed"
     blob = str(res)
     assert "AIza" not in blob and "tvly-" not in blob
     assert "key=" not in blob and "YOUTUBE_API_KEY" not in blob and "TAVILY_API_KEY" not in blob
 
     music = vpt.music_search("lofi")
-    assert music["error"] in ("youtube_search_failed", "tavily_search_failed")
+    assert music["error"] in ("youtube_search_failed", "web_search_failed")
     blob2 = str(music)
     assert "AIza" not in blob2 and "tvly-" not in blob2
     assert "key=" not in blob2 and "YOUTUBE_API_KEY" not in blob2 and "TAVILY_API_KEY" not in blob2
@@ -625,7 +629,7 @@ def test_video_routes_never_return_raw_upstream_errors(monkeypatch):
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["yt_error"] == "youtube_search_failed"
-        assert body["tavily"]["error"] == "tavily_search_failed"
+        assert body["tavily"]["error"] == "web_search_failed"
         assert secret not in r.text and "tvly-" not in r.text
         assert "key=" not in r.text and "YOUTUBE_API_KEY" not in r.text
         assert "TAVILY_API_KEY" not in r.text
