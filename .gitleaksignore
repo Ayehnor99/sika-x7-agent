@@ -1,0 +1,9 @@
+# Historical false positives: browser localStorage key-name constants and fake test creds.
+# Exact fingerprints keep historical scans clean; .gitleaks.toml also allowlists these values for new commits.
+82292e4c73a2b255eb2cdb3b600885bd6b7c7980:src/frontend/js/security.js:generic-api-key:13
+82292e4c73a2b255eb2cdb3b600885bd6b7c7980:src/sika_x7_agent/api/static/built/app.js:generic-api-key:3975
+e8ce593ff4c4abcc1c42ab69ae79eae3ec80515d:src/frontend/js/media.js:generic-api-key:11
+99b23aead67e19ae0bb4395a12c8819a8ae57495:tests/test_error_safety.py:generic-api-key:26
+99b23aead67e19ae0bb4395a12c8819a8ae57495:tests/test_video_pulse.py:generic-api-key:536
+e8ce593ff4c4abcc1c42ab69ae79eae3ec80515d:src/sika_x7_agent/api/static/built/app.js:generic-api-key:2793
+99b23aead67e19ae0bb4395a12c8819a8ae57495:src/sika_x7_agent/api/static/sika_x7_ui.html:generic-api-key:8205

@@ -40,7 +40,7 @@ If a secret is committed or shared:
 2. Remove it from the working tree and, if committed, from Git history.
 3. Check provider usage/billing and exchange API key permissions/IP allowlists.
 4. Rotate the local `SIKA_API_KEY` and all provider keys present in the same file.
-5. Record the incident and review the pre-push checklist in `SECURITY_AUDIT_2026-12-20.md`.
+5. Record the incident and review the pre-push checklist in `docs/internal/SECURITY_AUDIT_2026-12-20.md`.
 
 ## Deployment baseline
 

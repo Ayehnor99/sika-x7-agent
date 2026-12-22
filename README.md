@@ -157,6 +157,9 @@ ESBUILD_BIN=/path/to/esbuild node scripts/build_frontend.mjs
 # or once npm is available: npm install && npm run build
 ```
 
+
+Optional voice workers live in the repository root: `modal_sika_voice.py` (Modal GPU TTS) and `sika_speech_worker.py` + `sika_speech/` (Kaggle/GPU speech).
+
 ---
 
 ## Keyboard Shortcuts

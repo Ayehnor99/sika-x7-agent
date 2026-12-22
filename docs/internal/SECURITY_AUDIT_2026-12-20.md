@@ -2,7 +2,7 @@
 
 > **Remediation update (2026-12-20):** The release-blocking and high-priority findings
 > in this report have been remediated in the working tree. See
-> `SECURITY_REMEDIATION_2026-12-20.md` for the fix status, verification results and
+> `docs/internal/SECURITY_REMEDIATION_2026-12-20.md` for the fix status, verification results and
 > remaining operator actions (provider-key rotation, TLS deployment, license choice).
 
 **Document ID:** SIKA-SEC-2026-12-20  
@@ -428,7 +428,7 @@ Add CI with:
 
 ### SEC-017 — Standalone v1.5 server has no authentication
 
-`/home/btclord/Projects/sika_x7_can_talk/sika_x7_v1_5.py` and `binance_footprint_pro.py` are read-only public-data tools, but they have no API auth or rate limiting. The default bind is loopback, which is correct. If anyone runs them with a public host or a LAN tunnel, they can be abused for bandwidth, upstream rate-limit exhaustion, and UI scraping. Add a reverse-proxy auth layer or a shared secret before remote use.
+the standalone `sika_x7_v1_5.py` and `binance_footprint_pro.py` tools are read-only public-data tools, but they have no API auth or rate limiting. The default bind is loopback, which is correct. If anyone runs them with a public host or a LAN tunnel, they can be abused for bandwidth, upstream rate-limit exhaustion, and UI scraping. Add a reverse-proxy auth layer or a shared secret before remote use.
 
 ### SEC-018 — Bandit false positives that should be annotated
 
@@ -511,7 +511,7 @@ Complete every item before the first commit is pushed.
 Suggested verification sequence:
 
 ```bash
-cd /home/btclord/sika-x7-agent
+cd sika-x7-agent
 mv .env.save ~/secure-backup/sika-x7.env.save   # outside the repo
 # rotate all credentials first, then update .env in place
 uvx gitleaks detect --no-git --source . --redact

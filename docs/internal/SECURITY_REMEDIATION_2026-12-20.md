@@ -1,7 +1,7 @@
 # SIKA-X7 — Security Remediation Status
 
 **Date:** 2026-12-20  
-**Follow-up to:** `SECURITY_AUDIT_2026-12-20.md`  
+**Follow-up to:** `docs/internal/SECURITY_AUDIT_2026-12-20.md`  
 **Scope:** Working tree remediation before the first GitHub push
 
 ---
@@ -11,7 +11,7 @@
 | ID | Status | What changed |
 |---|---|---|
 | SEC-001 Client-controlled autonomy promotion | **Fixed** | Promotion metrics are now derived server-side from the ledger, pattern stats, executor reconciliation, perception freshness and configuration. Caller-supplied `metrics` are ignored. Promotion requires a separate `X-Admin-Key`, is one level at a time, is throttled to 3 attempts/hour, and requires `SIKA_ALLOW_LIVE_PROMOTION=1` plus `SIKA_MODE=live` for L3/L4. |
-| SEC-002 Secrets in `.env.save` | **Fixed in tree / operator rotation required** | `.env.save` was moved outside the repository to `/home/btclord/.sika-x7-secrets/env.save-2026-12-20` (mode 600). `.gitignore` now excludes `.env*`, `.run/`, `data/`, databases, logs, notebooks and checkpoints. The local `SIKA_API_KEY` was rotated. External provider keys must still be rotated by the account owner. |
+| SEC-002 Secrets in `.env.save` | **Fixed in tree / operator rotation required** | `.env.save` was moved outside the repository to a private secret store outside the repository (mode 600); the old backup should be deleted after rotation. `.gitignore` now excludes `.env*`, `.run/`, `data/`, databases, logs, notebooks and checkpoints. The local `SIKA_API_KEY` was rotated. External provider keys must still be rotated by the account owner. |
 | SEC-003 Single shared key / no authorization tiers | **Fixed** | `SIKA_ADMIN_API_KEY` gates autonomy evidence/promotion and (when configured) model switching. `SIKA_TRADE_CONTROL_KEY` gates cycle, approve, close, kill and reconcile via `X-Trade-Key`. The read/chat key can no longer trade or promote. |
 | SEC-004 Global rate-limit lockout | **Fixed** | Static shell, health and avatar traffic are exempt. Limits are per principal (IP + key fingerprint) and per route scope. 429 responses include `Retry-After`. |
 | SEC-005 Plaintext public binding | **Mitigated** | Non-loopback binds require `--allow-public`, and now also `SIKA_TLS_TERMINATED=1` unless the operator explicitly passes `--insecure-public`. HSTS is emitted on HTTPS/proxy-forwarded HTTPS. |
@@ -62,14 +62,14 @@ These cannot be completed by code changes alone.
    - YouTube
    - Discord webhook
    - Binance trade key/secret, if populated — recreate with futures-trade-only permissions, no withdrawals, and an IP allowlist
-2. Delete `/home/btclord/.sika-x7-secrets/env.save-2026-12-20` after the rotated values are stored safely.
-3. Set a **separate** `SIKA_ADMIN_API_KEY` and `SIKA_TRADE_CONTROL_KEY` in `.env` (already generated in the working `.env` by this remediation; retrieve them without printing):
+2. Delete the old `.env.save` backup outside the repository after the rotated values are stored safely.
+3. Set a **separate** `SIKA_ADMIN_API_KEY` and `SIKA_TRADE_CONTROL_KEY` in `.env` (set separately in your local `.env`; never print or commit them):
    ```bash
    grep -E '^(SIKA_API_KEY|SIKA_ADMIN_API_KEY|SIKA_TRADE_CONTROL_KEY)=' .env
    ```
 4. Keep `SIKA_MODE=paper`, `SIKA_ALLOW_LIVE_TRADING=0`, `SIKA_ALLOW_LIVE_PROMOTION=0` until a real testnet/live review is signed off.
 5. Set `SIKA_AUDIT_HMAC_KEY` before the first production database, or re-seal the existing dev database.
-6. Choose and add a `LICENSE`.
+6. License is now MIT (see `LICENSE`).
 7. If exposing beyond loopback, terminate TLS at a reverse proxy and set `SIKA_TLS_TERMINATED=1` and the correct `SIKA_ALLOWED_HOSTS`.
 8. Run one final `gitleaks` scan before `git init`/`git add`/`git push`.
 
