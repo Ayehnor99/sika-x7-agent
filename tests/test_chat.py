@@ -171,6 +171,7 @@ def test_llm_identity_prompts_use_btc_lord_not_sika():
         WHY_INSTRUCTIONS,
     ):
         assert "You are btc_lord" in prompt
+        assert "the Trading Brodaman for sika_x7 Quantx" in prompt
         assert "You are SIKA" not in prompt
         assert "Your name is btc_lord" in prompt or "btc_lord" in prompt
     assert "btc_lord" in GEMINI_DEFAULT_VOCABULARY
