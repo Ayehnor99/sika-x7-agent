@@ -1,0 +1,15 @@
+title = "sika_x7 gitleaks config"
+
+[extend]
+useDefault = true
+
+# False positives: browser localStorage key constants that match generic-api-key
+# heuristics, plus deliberately fake credentials in the error-safety test.
+[allowlist]
+description = "sika_x7 false positives (localStorage key names, fake test secrets)"
+paths = [
+  '''tests/test_error_safety\.py''',
+]
+regexes = [
+  '''^(?:sika_ben_(?:cfg|bot|bg)_v1|sikax7_(?:xray_pqc_v1|risk_xray_form))$''',
+]
