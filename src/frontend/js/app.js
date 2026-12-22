@@ -61,7 +61,7 @@ const DEFAULT_STATE = {
   fpLayers: Object.assign({}, DEFAULT_FP_LAYERS),
   smcLayers: Object.assign({}, DEFAULT_SMC_LAYERS), smcCfg: Object.assign({}, DEFAULT_SMC_CFG),
   emas: [{ p: 20, c: '#fbbf24', on: true }, { p: 60, c: '#fb7185', on: true }, { p: 200, c: '#a78bfa', on: false }],
-  volEma: 20, macdCfg: [12, 26, 9], bw: 8.5
+  volEma: 20, macdCfg: [12, 26, 9], bw: 8.5, dockW: null
 };
 
 const S = Object.assign({}, DEFAULT_STATE, store.get());
@@ -106,6 +106,11 @@ S.fpStack = clamp(Math.round(Number(S.fpStack) || 3), 2, 8);
 S.fpVaPct = clamp(Number(S.fpVaPct) || 68, 50, 90);
 S.fpLayers = Object.assign({}, DEFAULT_FP_LAYERS, S.fpLayers || {});
 S.fpBarW = clamp(Number(S.fpBarW) || 104, 18, 220);
+S.dockW = (Number.isFinite(+S.dockW) && +S.dockW >= 320 && +S.dockW <= 560) ? Math.round(+S.dockW) : null;
+{
+  const appEl = document.querySelector('.app');
+  if (appEl && S.dockW != null) appEl.style.setProperty('--dock-saved-w', S.dockW + 'px');
+}
 
 const save = () => store.set(S);
 const $ = s => document.querySelector(s);
@@ -302,6 +307,7 @@ function applyTheme() {
   document.documentElement.classList.toggle('hide-panels', !!S.hidePanels);
   document.documentElement.classList.toggle('risk-open', !!S.risk);
   document.documentElement.classList.toggle('ta-open', S.centerTab === 'ta' && S.showCenter !== false);
+  document.documentElement.classList.toggle('chart-fp', !!S.fp);
   const gs = getComputedStyle(document.documentElement), g = k => gs.getPropertyValue(k).trim();
   const isLight = S.theme === 'light', up = g('--up'), dn = g('--dn');
   const rgb = hex => { const m = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim()); if (!m) return [120, 130, 150]; const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -341,11 +347,16 @@ function applyTheme() {
   const tt = $('#tType'); if (tt) tt.textContent = TYPES[S.type];
   for (const [id, k] of [['#tVol','vol'],['#tMacd','macd'],['#tRsi','rsi'],['#tBoll','boll'],['#tVwap','vwap'],['#tRisk','risk']]) { const el = $(id); if (el) el.classList.toggle('on', !!S[k]); }
   $('#riskBar').classList.toggle('on', !!S.risk);
-  document.querySelectorAll('#centerSeg button').forEach(b => b.classList.toggle('on', b.dataset.ctab === S.centerTab));
-  const ir = $('#smcIndRow'); if (ir) ir.style.display = S.centerTab === 'smc' ? 'flex' : 'none';
-  const fr = $('#fpModeRow'); if (fr) fr.style.display = S.centerTab === 'fp' ? 'flex' : 'none';
-  const tr = $('#taModeRow'); if (tr) tr.style.display = S.centerTab === 'ta' ? 'flex' : 'none';
-  if (tt) tt.style.display = S.centerTab === 'smc' ? 'inline-flex' : 'none';
+  document.querySelectorAll('#centerSeg button').forEach(b => {
+    const active = S.fp ? b.dataset.ctab === 'fp' : b.dataset.ctab === 'candle';
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  const ir = $('#smcIndRow'); if (ir) ir.style.display = (!S.fp && S.centerTab === 'smc') ? 'flex' : 'none';
+  const fr = $('#fpModeRow'); if (fr) fr.style.display = S.fp ? 'flex' : 'none';
+  const tr = $('#taModeRow'); if (tr) tr.style.display = (!S.fp && S.centerTab === 'ta') ? 'flex' : 'none';
+  for (const id of ['#tVol', '#tMacd', '#tRsi']) { const el = $(id); if (el) el.style.display = S.fp ? 'none' : ''; }
+  if (tt) tt.style.display = S.fp ? 'none' : 'inline-flex';
   document.querySelectorAll('#fpModeRow [data-fpmode]').forEach(b => b.classList.toggle('on', b.dataset.fpmode === S.fpMode));
   renderLayerChips(); renderEmaChips(); updateStepLabel(); save();
   if (typeof sendDemand === 'function') sendDemand();
@@ -417,6 +428,7 @@ document.addEventListener('keydown', e => {
   }
   const k = e.key.toLowerCase();
   if (k === 'w') $('#bWarm').click();
+  else if (k === 'd') { const b = $('#bDock'); if (b) b.click(); }
   else if (k === 'f') { const p = $('#bPanels'); if (p) p.click(); }
   else if (k === 'p') { if (typeof setMasterFootprint === 'function') setMasterFootprint(!S.fp); }
   else if (k === '[' || k === ']') {
@@ -610,22 +622,108 @@ function autoGrowChat() {
   inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px';
 }
 function syncPulseDockHint() {
-  const tp = $('#tPulse'); if (!tp) return;
-  const autoHidden = document.documentElement.classList.contains('sika-chat-open') && window.innerWidth >= 1100 && window.innerWidth <= 1799;
-  tp.title = autoHidden ? 'Order Flow Pulse is docked away while btc_lord chat is open — close the chat to bring it back' : 'Toggle Order Flow Pulse card';
+  const tp = $('#tPulse'); if (tp) tp.title = 'Toggle Order Flow Pulse card';
 }
 window.addEventListener('resize', syncPulseDockHint, { passive: true });
-function openChat(prefill, opts) {
-  $('#sikaChatPanel').classList.add('on');
-  document.documentElement.classList.add('sika-chat-open');
-  $('#sikaChatFab').setAttribute('aria-expanded', 'true');
-  syncPulseDockHint();
+
+// ---------------- Unified right dock (Copilot · Videos · Music · Markets · Book · Tape) ----------------
+let DOCK_OPEN = false, DOCK_TAB = 'copilot', DOCK_SNAP = 'half';
+const DOCK_TABS = ['copilot', 'videos', 'music', 'markets', 'book', 'tape'];
+const normDockTab = t => DOCK_TABS.includes(t) ? t : 'copilot';
+function dockSheetHeights() {
+  const ws = document.querySelector('.workspace');
+  const wsH = Math.max(120, ws ? ws.clientHeight : window.innerHeight);
+  const avail = Math.max(80, wsH - 8);
+  const peek = Math.min(54, avail);
+  const half = Math.max(peek, Math.min(Math.round(avail * 0.5), Math.max(peek, avail - 90)));
+  const full = Math.max(half, avail - 70);
+  return { peek, half, full: Math.max(peek, Math.min(full, avail)) };
+}
+function applyDockSheetSize() {
+  const d = $('#drawer'); if (!d) return;
+  if (DOCK_OPEN && window.matchMedia('(max-width: 1099px)').matches) {
+    const hs = dockSheetHeights();
+    d.style.setProperty('--sheet-h', (hs[DOCK_SNAP] || hs.half) + 'px');
+  } else if (!window.matchMedia('(max-width: 1099px)').matches) {
+    d.style.removeProperty('--sheet-h');
+  }
+}
+function setDockSnap(snap) {
+  DOCK_SNAP = ['peek', 'half', 'full'].includes(snap) ? snap : 'half';
+  const d = $('#drawer'); if (d) d.dataset.snap = DOCK_SNAP;
+  document.documentElement.dataset.dockSnap = DOCK_SNAP;
+  const rz = $('#dockResize');
+  if (rz) rz.setAttribute('aria-valuetext', `Sheet ${DOCK_SNAP}`);
+  applyDockSheetSize();
+}
+function initCopilotTab(opts) {
   updateChatCtx();
   if (!opts || !opts.skipHistory) loadChatHistory();
   loadRiskStatus();
   loadVoiceStatus().catch(() => {});
   syncVoiceControls();
   if (VOICE_PREFS.autoSpeak) apiFetch('/api/voice/warm', { method: 'POST' }).catch(() => {});
+}
+function setDockTab(tab, opts = {}) {
+  tab = normDockTab(tab);
+  const prevOpen = DOCK_OPEN, prevTab = DOCK_TAB;
+  DOCK_TAB = tab;
+  DOCK_OPEN = true;
+  const root = document.documentElement;
+  root.classList.add('dock-open');
+  root.dataset.dockTab = tab;
+  const dock = $('#drawer');
+  if (dock) {
+    dock.classList.add('on');
+    dock.dataset.tab = tab;
+    if (!dock.dataset.snap) dock.dataset.snap = DOCK_SNAP;
+  }
+  if (!prevOpen) setDockSnap(DOCK_SNAP || 'half'); else applyDockSheetSize();
+  document.querySelectorAll('#drawerTabs [data-dock-tab]').forEach((b) => {
+    const on = b.dataset.dockTab === tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  document.querySelectorAll('[data-dock-pane]').forEach((p) => {
+    const on = p.dataset.dockPane === tab;
+    p.classList.toggle('on', on);
+    p.setAttribute('aria-hidden', String(!on));
+  });
+  const chatPane = $('#sikaChatPanel'); if (chatPane) chatPane.classList.toggle('on', tab === 'copilot');
+  const fab = $('#sikaChatFab'); if (fab) fab.setAttribute('aria-expanded', String(tab === 'copilot'));
+  const bd = $('#bDock'); if (bd) bd.classList.add('acc-on');
+  const bm = $('#bMovers'); if (bm) bm.classList.toggle('gold-on', tab === 'markets');
+  if (typeof syncAppScrollable === 'function') syncAppScrollable();
+  const changed = !prevOpen || prevTab !== tab;
+  if (tab === 'copilot') {
+    initCopilotTab(opts);
+  } else if (tab === 'videos' || tab === 'music') {
+    try { globalThis.SikaBenCard && globalThis.SikaBenCard.setMode && globalThis.SikaBenCard.setMode(tab); } catch (e) { /* ignore */ }
+  } else if (changed) {
+    if (tab === 'markets') { if (!movers.length) fetchMovers(); renderMoversUI(); }
+    else if (tab === 'book') { renderDepthUI(); sendDemand(); }
+    else if (tab === 'tape') renderTapeUI();
+  }
+  requestAnimationFrame(() => { if (typeof requestPaint === 'function') requestPaint(true); });
+}
+function closeDock() {
+  DOCK_OPEN = false;
+  const root = document.documentElement;
+  root.classList.remove('dock-open');
+  const dock = $('#drawer');
+  if (dock) { dock.classList.remove('on'); dock.style.removeProperty('--sheet-h'); }
+  document.querySelectorAll('[data-dock-pane]').forEach((p) => {
+    p.classList.remove('on');
+    p.setAttribute('aria-hidden', 'true');
+  });
+  const chatPane = $('#sikaChatPanel'); if (chatPane) chatPane.classList.remove('on');
+  const fab = $('#sikaChatFab'); if (fab) fab.setAttribute('aria-expanded', 'false');
+  const bd = $('#bDock'); if (bd) bd.classList.remove('acc-on');
+  const bm = $('#bMovers'); if (bm) bm.classList.remove('gold-on');
+  requestAnimationFrame(() => { if (typeof requestPaint === 'function') requestPaint(true); });
+}
+function openChat(prefill, opts) {
+  setDockTab('copilot', opts || {});
   if (prefill) {
     const inp = $('#sikaChatInput');
     inp.value = String(prefill);
@@ -633,15 +731,97 @@ function openChat(prefill, opts) {
     setTimeout(() => { try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch {} }, 40);
   }
   const box = $('#sikaChatMsgs');
-  box.scrollTop = box.scrollHeight;
+  if (box) box.scrollTop = box.scrollHeight;
 }
 function closeChat() {
   cancelVoice();
-  $('#sikaChatPanel').classList.remove('on');
-  document.documentElement.classList.remove('sika-chat-open');
-  $('#sikaChatFab').setAttribute('aria-expanded', 'false');
-  syncPulseDockHint();
+  closeDock();
 }
+$('#drawerTabs') && $('#drawerTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-dock-tab]');
+  if (!b) return;
+  const tab = normDockTab(b.dataset.dockTab);
+  if (tab === 'copilot') openChat(); else setDockTab(tab);
+});
+(function initDockResize() {
+  const handle = $('#dockResize'), dock = $('#drawer');
+  if (!handle || !dock) return;
+  const isMobile = () => window.matchMedia('(max-width: 1099px)').matches;
+  let drag = null;
+  const cycleSnap = () => {
+    const order = ['peek', 'half', 'full'];
+    setDockSnap(order[(order.indexOf(DOCK_SNAP) + 1) % order.length]);
+  };
+  handle.addEventListener('pointerdown', e => {
+    if (!DOCK_OPEN) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    const hs = dockSheetHeights();
+    drag = isMobile()
+      ? { mode: 'sheet', y: e.clientY, moved: false, curH: null, startH: dock.getBoundingClientRect().height || hs[DOCK_SNAP] || hs.half, minH: hs.peek, maxH: hs.full }
+      : { mode: 'desk', x: e.clientX, w: dock.getBoundingClientRect().width || S.dockW || 420, moved: false, wCur: null };
+    handle.classList.add('dragging');
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.mode === 'desk') {
+      if (Math.abs(e.clientX - drag.x) > 1) drag.moved = true;
+      const w = Math.round(clamp(drag.w - (e.clientX - drag.x), 320, 560));
+      drag.wCur = w;
+      const appEl = document.querySelector('.app'); if (appEl) appEl.style.setProperty('--dock-saved-w', w + 'px');
+    } else {
+      const dy = drag.y - e.clientY;
+      if (Math.abs(dy) > 3) drag.moved = true;
+      const h2 = Math.round(clamp(drag.startH + dy, drag.minH, drag.maxH));
+      drag.curH = h2;
+      dock.style.setProperty('--sheet-h', h2 + 'px');
+    }
+  });
+  const finish = e => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    handle.classList.remove('dragging');
+    try { handle.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (d.mode === 'desk') {
+      if (d.moved && d.wCur != null) {
+        S.dockW = d.wCur;
+        save();
+        const appEl = document.querySelector('.app'); if (appEl) appEl.style.setProperty('--dock-saved-w', S.dockW + 'px');
+      }
+    } else {
+      if (!d.moved) { dock.style.removeProperty('--sheet-h'); return; }
+      const hs = dockSheetHeights();
+      const height = d.curH != null ? d.curH : dock.getBoundingClientRect().height;
+      const near = [['peek', Math.abs(height - hs.peek)], ['half', Math.abs(height - hs.half)], ['full', Math.abs(height - hs.full)]]
+        .sort((a, b) => a[1] - b[1])[0][0];
+      setDockSnap(near);
+    }
+  };
+  handle.addEventListener('pointerup', finish);
+  handle.addEventListener('pointercancel', finish);
+  handle.addEventListener('click', () => { if (!DOCK_OPEN || !isMobile()) return; cycleSnap(); });
+  handle.addEventListener('keydown', e => {
+    if (!DOCK_OPEN) return;
+    if (isMobile()) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cycleSnap(); }
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const cur = S.dockW || Math.round(dock.getBoundingClientRect().width) || 420;
+      S.dockW = Math.round(clamp(cur + (e.key === 'ArrowLeft' ? 24 : -24), 320, 560));
+      save();
+      const appEl = document.querySelector('.app'); if (appEl) appEl.style.setProperty('--dock-saved-w', S.dockW + 'px');
+    }
+  });
+})();
+window.addEventListener('resize', () => { applyDockSheetSize(); }, { passive: true });
+globalThis.SikaDock = {
+  openTab(tab) { const t = normDockTab(tab); if (t === 'copilot') openChat(); else setDockTab(t); },
+  close() { closeDock(); },
+  getTab() { return DOCK_OPEN ? DOCK_TAB : ''; },
+  isOpen() { return DOCK_OPEN; },
+  setSnap(snap) { setDockSnap(snap); },
+};
 async function clearChat() {
   if (CHAT_BUSY) return;
   cancelVoice();
@@ -1003,7 +1183,7 @@ async function sendChat(text) {
   }
 }
 $('#sikaChatFab').onclick = () => {
-  if ($('#sikaChatPanel').classList.contains('on')) closeChat(); else openChat();
+  if (DOCK_OPEN && DOCK_TAB === 'copilot') closeChat(); else openChat();
 };
 $('#sikaChatClose').onclick = closeChat;
 $('#sikaChatClear').onclick = clearChat;
@@ -2380,7 +2560,7 @@ function updateCardsUI() {
     if (p4) p4.textContent = `OB ${it.obs.length + sw.obs.length} · FVG ${smc.fvg.latest.length}`;
     const evs = [...smc.it.events, ...smc.sw.events].sort((a, b) => a.x1 - b.x1);
     const le = evs[evs.length - 1];
-    if (dg) dg.innerHTML = `<b>Last Break:</b> ${le ? `${le.dir === 1 ? '▲' : '▼'} ${le.kind} @ ${fp(le.level)}` : 'Building structure…'} · ${S.fp ? 'Footprint active (tap SMC tab or dock FP to switch).' : 'Candlestick + SMC active.'}`;
+    if (dg) dg.innerHTML = `<b>Last Break:</b> ${le ? `${le.dir === 1 ? '▲' : '▼'} ${le.kind} @ ${fp(le.level)}` : 'Building structure…'}`;
     if (smcDetailOpen) {
       const obs = [...sw.obs.slice(-2).map(o => ({ ...o, t: 'SW OB' })), ...it.obs.slice(-3).map(o => ({ ...o, t: 'OB' }))].reverse()
         .map(o => `<div class="${o.dir === 1 ? 'up' : 'dn'}">${o.dir === 1 ? '▲' : '▼'} ${o.t}: ${fp(o.lo)}–${fp(o.hi)}</div>`).join('');
@@ -2601,9 +2781,43 @@ function switchFeed(sym, tf) {
   if (!changed) { if (TA) TA.onChartSnapshot(S.sym, S.tf); return; }
   SMC_CACHE.k = ''; save(); load(); updateChatCtx();
 }
+function syncLatestPill() {
+  const btn = $('#bLatest'); if (!btn) return;
+  let show = false;
+  if (S.fp) {
+    if (fpBars.length) {
+      const g = layout();
+      const latestX = fpCenterX(fpBars.length - 1, g);
+      const offscreen = latestX < g.L || latestX > g.pr;
+      const offAway = !V.fpFollow || Math.abs(V.fpOff - g.vm.defaultOff) > 0.75;
+      show = offscreen || offAway;
+    }
+  } else if (candles.length) {
+    const g = layout();
+    const latestX = g.pr - V.off * S.bw - S.bw / 2;
+    const offscreen = latestX < g.L || latestX > g.pr;
+    const offAway = Math.abs(V.off - 8) > 1.5;
+    show = offscreen || offAway;
+  }
+  btn.hidden = !show;
+  btn.classList.toggle('on', show);
+}
+$('#bLatest') && ($('#bLatest').onclick = () => {
+  if (S.fp) {
+    const vm = layout().vm;
+    V.fpFollow = true; V.fpUserAt = 0;
+    V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0;
+    V.fpOff = vm.defaultOff;
+    syncFpLiveUI();
+  } else {
+    V.off = 8; V.yman = false;
+    const ab = $('#bAuto'); if (ab) ab.classList.add('on');
+  }
+  save(); render();
+});
 function draw() {
   raf = 0; lastPaintTs = performance.now();
-  if (!candles.length && !fpBars.length) return;
+  if (!candles.length && !fpBars.length) { const lb = $('#bLatest'); if (lb) lb.hidden = true; return; }
   const g = layout(), { W, H } = g;
   if (!W || !H) return;
   const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 680 ? 1.75 : 2);
@@ -2612,6 +2826,7 @@ function draw() {
   const autoBtn = $('#bAuto'); if (autoBtn) autoBtn.classList.toggle('on', !V.yman);
   if (S.fp) drawFootprint(g); else drawCandlesticks(g);
   if (TA) TA.renderOverlay(ctx, g);
+  syncLatestPill();
 }
 function drawWatermark(g) {
   ctx.save(); ctx.globalAlpha = C.isLight ? 0.05 : 0.04; ctx.fillStyle = C.fgHi;
@@ -2880,13 +3095,10 @@ function drawFootprint(g) {
     lo = V.yLo; hi = V.yHi;
     V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0;
   } else {
-    // Smart focus: scale to the newest visible footprints + live price so low-TF
-    // bars stay readable instead of being squashed by older wide candles.
+    // Fit every visible footprint bar (never clip older bars to a short focus window).
     const liveVis = vis.length && vis[vis.length - 1] === n - 1;
-    const focusN = ['1m','3m','5m','15m','30m'].includes(S.tf) ? 3 : 5;
-    const focus = vis.slice(-Math.min(vis.length || 1, focusN));
     lo = Infinity; hi = -Infinity;
-    for (const i of focus) {
+    for (const i of vis) {
       const b = fpBars[i];
       if (b.l > 0 && b.l < lo) lo = b.l;
       if (b.h > hi) hi = b.h;
@@ -2915,6 +3127,27 @@ function drawFootprint(g) {
   RNG = { lo, hi };
   const Y = p => T + (1 - (p - lo) / (hi - lo || 1)) * (pB - T);
   drawWatermark(g);
+  // One vertical divider marks the transition from OHLC-seeded history to live order-flow bars.
+  if (n > 1) {
+    let firstFp = -1;
+    for (let i = 0; i < n; i++) { const fb = fpBars[i]; if (fb.fp && fb.levels && fb.levels.size) { firstFp = i; break; } }
+    const hasHistory = firstFp > 0 && fpBars.slice(0, firstFp).some(fb => !fb.fp || !fb.levels || !fb.levels.size);
+    if (hasHistory) {
+      const xDiv = Math.round(X(firstFp) - barW * 0.5) + 0.5;
+      if (xDiv > L + 6 && xDiv < pr - 6) {
+        const td = new Date(fpBars[firstFp].t), utc = S.tzMode === 'utc';
+        const hhmm = `${pad(utc ? td.getUTCHours() : td.getHours())}:${pad(utc ? td.getUTCMinutes() : td.getMinutes())}`;
+        ctx.save();
+        ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(xDiv, T); ctx.lineTo(xDiv, pB); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = C.mut; ctx.globalAlpha = 0.9;
+        ctx.font = '700 8.5px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.translate(xDiv + 6, T + 8); ctx.rotate(Math.PI / 2);
+        ctx.fillText(`Order flow from ${hhmm}`, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
   const yTicks = []; const st = nice(hi - lo, Math.max(4, Math.floor((pB - T) / 48)));
   for (let p = Math.ceil(lo / st) * st, k = 0; p <= hi && k < 30; p += st, k++) yTicks.push(p);
   ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath();
@@ -2975,11 +3208,13 @@ function drawFootprint(g) {
     const colW = Math.max(4, barW - 7), colL = cx - colW * 0.5;
     ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(Math.round(cx + barW * 0.5) + 0.5, T); ctx.lineTo(Math.round(cx + barW * 0.5) + 0.5, pB); ctx.stroke();
     if (!b.fp || !b.levels.size) {
-      const cw = Math.max(3, Math.min(colW * 0.34, 15));
-      ctx.strokeStyle = isUp ? C.up : C.dn; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(cx, hiY); ctx.lineTo(cx, loY); ctx.stroke();
-      ctx.fillStyle = isUp ? C.up : C.dn; ctx.globalAlpha = 0.28; rrect(cx - cw * 0.5, bt, cw, Math.max(2, bbY - bt), 2); ctx.fill();
+      // Historical bars seeded from OHLC klines: quiet normal candles, no repeated OHLC tags.
+      const cw = Math.max(3, Math.min(colW * 0.42, 16));
+      ctx.strokeStyle = isUp ? C.up : C.dn; ctx.globalAlpha = 0.5; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(cx) + 0.5, Math.round(hiY)); ctx.lineTo(Math.round(cx) + 0.5, Math.round(loY)); ctx.stroke();
+      ctx.fillStyle = isUp ? C.up : C.dn; ctx.globalAlpha = 0.34;
+      ctx.fillRect(Math.round(cx - cw * 0.5), Math.round(bt), Math.max(1, Math.round(cw)), Math.max(2, Math.round(bbY - bt)));
       ctx.globalAlpha = 1;
-      if (barW >= 36) { ctx.fillStyle = C.mut; ctx.font = '600 8px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('OHLC', cx, Math.max(T + 9, hiY - 7)); }
       continue;
     }
     const an = analyzeBar(b, i < n - 1);
@@ -3396,7 +3631,7 @@ function endPtr(e) {
         requestPaint(true); return;
       }
       if (p.x >= g.pr) { V.yman = false; $('#bAuto').classList.add('on'); }
-      else { V.yman = false; $('#bAuto').classList.add('on'); if (S.fp) applyResponsiveFpDefaults(); else { S.bw = 8.5; V.off = 6; } }
+      else { V.yman = false; $('#bAuto').classList.add('on'); if (S.fp) applyResponsiveFpDefaults(); else { S.bw = 8.5; V.off = 8; } }
       V.fpLo = null; V.fpHi = null; V.fpRangeAt = 0;
       if (S.fp) { V.fpFollow = true; V.fpUserAt = 0; syncFpLiveUI(); }
       lastTap = null; $('#fpTapHud').classList.remove('on');
@@ -3469,7 +3704,7 @@ function connectDepth(g) {
 }
 function sendDemand() {
   if (!loadOk) return;
-  const need = S.showPulse || S.fp || (dTab === 'dom' && $('#drawer') && $('#drawer').classList.contains('on'));
+  const need = S.showPulse || S.fp || (DOCK_OPEN && DOCK_TAB === 'book');
   if (need) { if (!dws || dws.readyState > 1) connectDepth(gen); }
   else if (dws) { try { dws.onclose = null; dws.close(); } catch {} dws = null; }
 }
@@ -3483,21 +3718,11 @@ function flashLiqRail() {
 
 // ---------------- Drawer / controls ----------------
 function setDrawer(open, tab) {
-  const d = $('#drawer'), bg = $('#drawerBg');
-  if (d) d.classList.toggle('on', open);
-  if (bg) bg.classList.toggle('on', open);
-  const bm = $('#bMovers'); if (bm) bm.classList.toggle('gold-on', open);
-  if (tab) {
-    dTab = tab;
-    document.querySelectorAll('#drawerTabs button').forEach(b => b.classList.toggle('on', b.dataset.dtab === tab));
-    const pm = $('#paneMovers'), pd = $('#paneDom'), pt = $('#paneTape');
-    if (pm) pm.style.display = tab === 'movers' ? 'flex' : 'none';
-    if (pd) pd.style.display = tab === 'dom' ? 'flex' : 'none';
-    if (pt) pt.style.display = tab === 'tape' ? 'flex' : 'none';
-    if (tab === 'movers' && !movers.length) fetchMovers();
-    if (tab === 'dom') { renderDepthUI(); sendDemand(); }
-    if (tab === 'tape') renderTapeUI();
-  }
+  if (!open) { closeDock(); return; }
+  const map = { movers: 'markets', dom: 'book', tape: 'tape', markets: 'markets', book: 'book', copilot: 'copilot', videos: 'videos', music: 'music' };
+  const target = normDockTab(map[tab] || tab || 'markets');
+  dTab = target === 'book' ? 'dom' : target === 'tape' ? 'tape' : target === 'markets' ? 'movers' : target;
+  if (target === 'copilot') openChat(); else setDockTab(target);
   sendDemand(); setTimeout(() => requestPaint(true), 30);
 }
 function setMasterFootprint(on) {
@@ -3518,11 +3743,16 @@ function setMasterFootprint(on) {
   applyTheme(); updateCardsUI(); requestPaint(true); sendDemand();
   toast(S.fp ? 'Footprint ON (P to toggle)' : (S.centerTab === 'ta' ? 'Candlestick + TA Studio' : 'Candlestick + SMC mode'));
 }
-$('#bMovers') && ($('#bMovers').onclick = () => setDrawer(!$('#drawer').classList.contains('on'), dTab));
-$('#bOpenDom') && ($('#bOpenDom').onclick = () => setDrawer(true, 'dom'));
-$('#bCloseDrawer') && ($('#bCloseDrawer').onclick = () => setDrawer(false));
-$('#drawerBg') && ($('#drawerBg').onclick = () => setDrawer(false));
-$('#drawerTabs') && $('#drawerTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.dtab) setDrawer(true, b.dataset.dtab); });
+$('#bDock') && ($('#bDock').onclick = () => {
+  if (DOCK_OPEN) closeDock();
+  else { const t = normDockTab(DOCK_TAB || 'copilot'); if (t === 'copilot') openChat(); else setDockTab(t); }
+});
+$('#bMovers') && ($('#bMovers').onclick = () => {
+  if (DOCK_OPEN && DOCK_TAB === 'markets') closeDock(); else setDockTab('markets');
+});
+$('#bOpenDom') && ($('#bOpenDom').onclick = () => setDockTab('book'));
+$('#bCloseDrawer') && ($('#bCloseDrawer').onclick = () => closeDock());
+$('#drawerBg') && ($('#drawerBg').onclick = () => closeDock());
 $('#mvSearch') && $('#mvSearch').addEventListener('input', renderMoversUI);
 $('#mvList') && $('#mvList').addEventListener('click', e => {
   const r = e.target.closest('.mv-row');
@@ -3530,10 +3760,8 @@ $('#mvList') && $('#mvList').addEventListener('click', e => {
 });
 $('#centerSeg') && $('#centerSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.ctab === 'ta') { S.taOn = true; S.showCenter = true; S.centerTab = 'ta'; applyTheme(); updateCardsUI(); requestPaint(true); return; }
-  if (b.dataset.ctab === 'fp' && !S.fp) { setMasterFootprint(true); return; }
-  if (b.dataset.ctab === 'smc') S.taOn = false;
-  S.centerTab = b.dataset.ctab; applyTheme(); updateCardsUI(); requestPaint(true);
+  if (b.dataset.ctab === 'fp') { if (!S.fp) setMasterFootprint(true); return; }
+  if (b.dataset.ctab === 'candle') { if (S.fp) setMasterFootprint(false); return; }
 });
 $('#tPulse') && ($('#tPulse').onclick = () => {
   if (S.hidePanels) { S.hidePanels = false; S.showPulse = true; }

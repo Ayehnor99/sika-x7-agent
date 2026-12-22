@@ -280,7 +280,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    if (state.mode !== 'flag' || bar.classList.contains('has-bg')) return;
+    if (bar.classList.contains('has-bg')) return;
     if (!bar.getClientRects().length) return;
     const dt = Math.min(0.08, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now;
@@ -590,40 +590,50 @@
   function updateExpandBtn() {
     const eb = $('benExpandBtn');
     if (!eb) return;
-    const isExp = document.documentElement.classList.contains('ben-expanded');
-    eb.classList.toggle('on', isExp);
-    eb.title = isExp ? 'Return media card to deck' : 'Expand / dock media card';
+    const tab = (globalThis.SikaDock && globalThis.SikaDock.getTab) ? globalThis.SikaDock.getTab() : '';
+    eb.classList.toggle('on', tab === 'videos' || tab === 'music');
+    eb.title = 'Open media dock';
+    eb.setAttribute('aria-label', 'Open media dock');
+  }
+  function openDockMedia(tab) {
+    try {
+      if (globalThis.SikaDock && globalThis.SikaDock.openTab && globalThis.SikaDock.getTab() !== tab) globalThis.SikaDock.openTab(tab);
+    } catch (e) { /* ignore */ }
   }
 
   function setMode(mode) {
     if (mode !== 'flag' && mode !== 'videos' && mode !== 'music') mode = 'flag';
     state.mode = mode;
     bar.dataset.mediaMode = mode;
-    document.querySelectorAll('.ben-tab').forEach((b) => b.classList.toggle('on', b.dataset.benMode === mode));
-    const expand = mode !== 'flag';
-    document.documentElement.classList.toggle('ben-expanded', expand);
     updateExpandBtn();
     if (mode === 'videos' && !state.feedLoaded) loadFeed(state.feedMode);
     if (mode === 'music') { if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
     syncMusicTab();
+    syncNowPlaying();
     requestAnimationFrame(resizeFlag);
   }
 
   function toggleExpand() {
-    const isExp = document.documentElement.classList.contains('ben-expanded');
-    if (isExp) {
-      if (state.mode === 'flag') {
-        document.documentElement.classList.remove('ben-expanded');
-        updateExpandBtn();
-        requestAnimationFrame(resizeFlag);
-      } else {
-        setMode('flag');
-      }
-    } else {
-      document.documentElement.classList.add('ben-expanded');
-      updateExpandBtn();
-      requestAnimationFrame(resizeFlag);
+    const tab = state.mode === 'music' ? 'music' : 'videos';
+    if (globalThis.SikaDock && globalThis.SikaDock.openTab) globalThis.SikaDock.openTab(tab);
+    else setMode(tab);
+  }
+
+  function syncNowPlaying() {
+    const strip = $('benPlayingStrip');
+    if (!strip) return;
+    let show = false, title = '', tab = '';
+    const mq = state.music.queue;
+    if (state.music.playing && state.music.index >= 0 && mq[state.music.index]) {
+      show = true; title = mq[state.music.index].title || '—'; tab = 'music';
+    } else if (state.currentVideo) {
+      show = true; title = state.currentVideo.title || '—'; tab = 'videos';
     }
+    strip.hidden = !show;
+    strip.classList.toggle('on', show);
+    strip.dataset.tab = tab;
+    const tt = $('benPlayingTitle');
+    if (tt) tt.textContent = title || '—';
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -697,17 +707,18 @@
     const f = $('benVidFrame');
     if (f) f.src = 'https://www.youtube-nocookie.com/embed/' + v.id + '?autoplay=1&rel=0&modestbranding=1&playsinline=1';
     const ttl = $('benVidTitle'); if (ttl) ttl.textContent = v.title || '';
+    const ch = $('benVidChannel'); if (ch) ch.textContent = v.ch || 'YouTube';
     const pane = $('benVidPane'); if (pane) pane.classList.add('playing');
+    syncNowPlaying();
+    openDockMedia('videos');
   }
   function stopVideo() {
-    const old = $('benVidFrame');
-    if (old) {
-      const f = old.cloneNode(false);
-      f.removeAttribute('src');
-      old.replaceWith(f);
-    }
+    // Keep the same iframe node permanently inside the dock; never reparent or replace it.
+    const f = $('benVidFrame');
+    if (f) { try { f.removeAttribute('src'); } catch (e) { /* ignore */ } }
     const pane = $('benVidPane'); if (pane) pane.classList.remove('playing');
     state.currentVideo = null;
+    syncNowPlaying();
   }
 
   async function loadFeed(mode) {
@@ -831,7 +842,7 @@
   }
 
   function syncMusicTab() {
-    const tab = document.querySelector('.ben-tab[data-ben-mode="music"]');
+    const tab = document.querySelector('[data-dock-tab="music"], [data-ben-mode="music"]');
     if (tab) tab.classList.toggle('playing', !!state.music.playing && state.mode !== 'music');
   }
 
@@ -849,14 +860,27 @@
       row.dataset.mi = String(i);
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
+      const th = document.createElement('img');
+      th.className = 'bm-q-th';
+      th.loading = 'lazy';
+      th.referrerPolicy = 'no-referrer';
+      th.alt = '';
+      if (v.thumb) th.src = v.thumb;
+      const meta = document.createElement('div');
+      meta.className = 'bm-q-meta';
       const tt = document.createElement('span');
       tt.className = 'bm-q-t';
       tt.textContent = v.title || '—';
-      const ss = document.createElement('span');
-      ss.className = 'bm-q-s';
-      ss.textContent = [v.ch || '', v.dur || ''].filter(Boolean).join(' · ');
-      row.append(tt, ss);
+      const ch = document.createElement('span');
+      ch.className = 'bm-q-ch';
+      ch.textContent = v.ch || '';
+      meta.append(tt, ch);
+      const dur = document.createElement('span');
+      dur.className = 'bm-q-s';
+      dur.textContent = v.dur || '';
+      row.append(th, meta, dur);
       row.addEventListener('click', () => playMusicIndex(i));
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playMusicIndex(i); } });
       wrap.appendChild(row);
     });
     markQueue();
@@ -870,19 +894,20 @@
     if (!v || !VALID_VID.test(v.id || '')) return;
     state.music.index = n;
     state.music.playing = true;
-    const old = $('benMusFrame');
-    if (old) {
-      const f = old.cloneNode(false);
+    const f = $('benMusFrame');
+    if (f) {
       f.src = 'https://www.youtube-nocookie.com/embed/' + v.id +
         '?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
-      old.replaceWith(f);
     }
     const ttl = $('benMusTitle'); if (ttl) ttl.textContent = v.title || '—';
+    const ch = $('benMusChannel'); if (ch) ch.textContent = v.ch || '';
     const mst = $('benMusStatus'); if (mst) mst.textContent = 'Now playing · ' + (v.title || '—');
     const pl = $('benMusPlayer'); if (pl) pl.hidden = false;
+    const pane = $('benMusPane'); if (pane) pane.classList.add('playing');
     const tg = $('benMusToggle'); if (tg) tg.textContent = '⏸';
     markQueue();
     syncMusicTab();
+    syncNowPlaying();
   }
 
   function ytMusicCmd(func) {
@@ -898,21 +923,22 @@
     ytMusicCmd(state.music.playing ? 'playVideo' : 'pauseVideo');
     const tg = $('benMusToggle'); if (tg) tg.textContent = state.music.playing ? '⏸' : '▶';
     syncMusicTab();
+    syncNowPlaying();
   }
 
   function stopMusic() {
-    const old = $('benMusFrame');
-    if (old) {
-      const f = old.cloneNode(false);
-      f.removeAttribute('src');
-      old.replaceWith(f);
-    }
+    // Keep the same iframe node permanently inside the dock; never reparent or replace it.
+    const f = $('benMusFrame');
+    if (f) { try { f.removeAttribute('src'); } catch (e) { /* ignore */ } }
     state.music.playing = false;
     state.music.index = -1;
     const pl = $('benMusPlayer'); if (pl) pl.hidden = true;
+    const pane = $('benMusPane'); if (pane) pane.classList.remove('playing');
     const ttl = $('benMusTitle'); if (ttl) ttl.textContent = '—';
+    const ch = $('benMusChannel'); if (ch) ch.textContent = '';
     markQueue();
     syncMusicTab();
+    syncNowPlaying();
     const st = $('benMusStatus');
     if (st) { st.classList.remove('err'); st.textContent = 'Stopped. Pick a station or search a song.'; }
     if (state.mode === 'music') setMode('flag');
@@ -969,13 +995,17 @@
     renderQueue();
     setMode('music');
     playMusicIndex(0);
+    openDockMedia('music');
     return true;
   }
 
   // ══════════════════════════════════════════════════════════════════════
   // 7) Wiring
   // ══════════════════════════════════════════════════════════════════════
-  document.querySelectorAll('.ben-tab').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.benMode)));
+  if ($('benPlayingStrip')) $('benPlayingStrip').addEventListener('click', () => {
+    const strip = $('benPlayingStrip');
+    openDockMedia(strip && strip.dataset.tab === 'music' ? 'music' : 'videos');
+  });
   if ($('benExpandBtn')) $('benExpandBtn').addEventListener('click', toggleExpand);
 
   if ($('benVidSearch')) $('benVidSearch').addEventListener('click', () => runVideoSearch(false));
@@ -1048,6 +1078,7 @@
       const qi = $('benVidQuery');
       if (qi && q) qi.value = q.replace(/\bUSDT\b/i, '').trim();
       setMode('videos');
+      openDockMedia('videos');
       setVidStatus('Found ' + state.videos.length + ' clip' + (state.videos.length === 1 ? '' : 's') + ' · ' + (result.src || 'chat'));
     },
   };

@@ -112,7 +112,8 @@
       <button class="btn" id="bPanels" title="Focus mode: hide info cards (F)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg>
       </button>
-      <button class="btn" id="bMovers">Movers</button>
+      <button class="btn" id="bDock" title="Toggle right dock (D)">Dock</button>
+      <button class="btn" id="bMovers" title="Open Markets in the right dock">Movers</button>
       <button class="btn" id="bApiKey" title="Set API key for this tab (session only)">Key</button>
       <button class="btn" id="bSetup" title="Chart Indicators &amp; Footprint Parameters">&#9881;</button>
     </div>
@@ -164,10 +165,9 @@
     <!-- CARD 2: INDIGENOUS SMC + INTEGRATED FOOTPRINT (Segmented Switcher) -->
     <div class="smc-bar mono" id="smcBar">
       <div class="card-top">
-        <div class="center-seg" id="centerSeg">
-          <button data-ctab="smc" class="on" type="button">SMC</button>
-          <button data-ctab="fp" type="button"><span class="led-wrap" id="fpWarnLed" style="width:7px;height:7px;display:none"><i class="led-core" style="width:6px;height:6px"></i><i class="led-halo"></i></span>FOOTPRINT</button>
-          <button data-ctab="ta" type="button">TA</button>
+        <div class="center-seg chart-type-switch" id="centerSeg" role="group" aria-label="Chart type">
+          <button data-ctab="candle" class="on" type="button">Candles</button>
+          <button data-ctab="fp" type="button"><span class="led-wrap" id="fpWarnLed" style="width:7px;height:7px;display:none"><i class="led-core" style="width:6px;height:6px"></i><i class="led-halo"></i></span>Footprint</button>
         </div>
         <span class="smc-pill" id="cPill1">SWING -</span>
         <span class="smc-pill" id="cPill2">INT -</span>
@@ -223,7 +223,7 @@
 
     <!-- CARD 3: btc_lord SHARED MEDIA CARD (Flag animation · YouTube Video Pulse · Music) -->
     <div class="ben-bar mono" id="benBar" data-media-mode="flag" data-mood="groove" aria-label="btc_lord media card">
-      <div class="ben-flag-layer" id="benFlagLayer">
+      <div class="ben-flag-layer" id="benFlagLayer" data-ben-mode="flag">
         <canvas class="ben-canvas" id="benFlagCv" aria-hidden="true"></canvas>
         <img class="ben-bgimg" id="benBgImg" alt="" />
         <div class="ben-vignette"></div>
@@ -244,7 +244,146 @@
         </div>
       </div>
 
-      <div class="ben-pane ben-pane-videos" id="benVidPane">
+      <button class="ben-nowplaying" id="benPlayingStrip" type="button" hidden title="Open the media dock">
+        <span class="bnp-led" aria-hidden="true"></span>
+        <span class="bnp-k">Now playing</span>
+        <span class="bnp-t" id="benPlayingTitle">—</span>
+      </button>
+      <div class="ben-chrome">
+        <span class="ben-chrome-sp"></span>
+        <button
+          class="ben-pqc-pill"
+          id="benPqcBtn"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="benPqcSheet"
+          title="Post-quantum security status &amp; X-Ray vault"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6l8-3z"/>
+            <path d="M9.5 12l1.8 1.8L15 10"/>
+          </svg>
+          <span id="benPqcLbl">SEC</span>
+        </button>
+        <button class="ben-icon-btn" id="benExpandBtn" type="button" title="Open media dock" aria-label="Open media dock">⤢</button>
+        <button class="ben-gear" id="benGear" type="button" title="Adjust flag, image &amp; bot" aria-label="Adjust flag and bot">⚙</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORKSPACE: chart column + unified right dock -->
+  <div class="workspace">
+    <div class="chart-area" id="chartArea">
+      <nav class="ta-rail" id="taRail" aria-label="TA Drawing Toolbar"></nav>
+      <div class="chart-stage" id="chartWrap">
+        <div id="lg"></div>
+        <canvas id="cv"></canvas>
+        <div class="ta-hint" id="taHint"></div>
+        <div class="ta-stylebar" id="taStyleBar">
+          <div id="taSwatchRow" style="display:flex;gap:5px;align-items:center"></div>
+          <div class="ta-sb-sep"></div>
+          <button class="ta-sb-btn" data-lw="1">1px</button>
+          <button class="ta-sb-btn" data-lw="2">2px</button>
+          <button class="ta-sb-btn" data-lw="3">3px</button>
+          <div class="ta-sb-sep"></div>
+          <button class="ta-sb-btn" data-ls="solid">───</button>
+          <button class="ta-sb-btn" data-ls="dashed">- -</button>
+          <button class="ta-sb-btn" data-ls="dotted">···</button>
+          <div class="ta-sb-sep" id="taFontSep"></div>
+          <span class="ta-font-wrap" id="taFontWrap" title="Font size (px) — type a value, or drag the text handle on the chart up/down">
+            <span class="ta-sb-lbl">Aa</span>
+            <input class="ta-font-in" id="taFontSize" type="number" min="8" max="96" step="1" value="14" aria-label="Selected text font size" />
+            <span class="ta-sb-lbl">px</span>
+          </span>
+          <div class="ta-sb-sep" id="taExtSep"></div>
+          <button class="ta-sb-btn" id="taExtBtn" title="Extend (None / Right / Both)">─</button>
+          <div class="ta-sb-sep"></div>
+          <button class="ta-sb-btn" id="taCloneBtn" title="Duplicate">⧉</button>
+          <button class="ta-sb-btn" id="taLockBtn" title="Lock item">🔓</button>
+          <button class="ta-sb-btn danger" id="taDelBtn" title="Delete">🗑</button>
+        </div>
+        <input id="taInlineInput" type="text" placeholder="Type annotation, Enter…" />
+        <div id="fpTapHud"></div>
+        <div class="tooltip" id="tooltip"></div>
+        <div class="chart-empty on" id="chartEmpty">
+          <div class="sk" id="skBars"></div>
+          <div class="ce-t" id="ceTitle">Loading BTCUSDT…</div>
+          <div class="ce-s" id="ceSub">Connecting Binance USD-M Futures market stream…</div>
+          <button class="btn" id="bRetry" type="button">Retry</button>
+        </div>
+        <div class="fl-ctrl" id="flCtrl">
+          <button id="bAuto" class="on" type="button" title="Auto-scale price">A</button>
+          <button id="bFit" type="button" title="Reset view">&#10530;</button>
+          <button id="bFocusChart" type="button" title="Expand chart / restore cards (F)">&#x26F6;</button>
+          <button id="fpLiveBtn" type="button" style="display:none" title="Live footprint follow">● LIVE</button>
+        </div>
+        <button class="latest-pill" id="bLatest" type="button" hidden title="Jump to the latest bars">Latest</button>
+      </div>
+    </div>
+
+    <div class="drawer-backdrop" id="drawerBg"></div>
+    <aside class="right-dock" id="drawer" aria-label="Unified right dock">
+      <div class="rd-resize" id="dockResize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize dock (drag or click to cycle sheet snap on small screens)"></div>
+      <div class="rd-head">
+        <strong class="rd-title" id="drawerTitle">Dock</strong>
+        <div class="rd-tabs" id="drawerTabs" role="tablist" aria-label="Right dock panels">
+          <button class="rd-tab on" type="button" role="tab" data-dock-tab="copilot" data-dtab="copilot" aria-selected="true">Copilot</button>
+          <button class="rd-tab" type="button" role="tab" data-dock-tab="videos" data-dtab="videos" data-ben-mode="videos" aria-selected="false">Videos</button>
+          <button class="rd-tab" type="button" role="tab" data-dock-tab="music" data-dtab="music" data-ben-mode="music" aria-selected="false">Music</button>
+          <button class="rd-tab" type="button" role="tab" data-dock-tab="markets" data-dtab="movers" aria-selected="false">Markets</button>
+          <button class="rd-tab" type="button" role="tab" data-dock-tab="book" data-dtab="dom" aria-selected="false">Book</button>
+          <button class="rd-tab" type="button" role="tab" data-dock-tab="tape" data-dtab="tape" aria-selected="false">Tape</button>
+        </div>
+        <button class="btn rd-close" id="bCloseDrawer" type="button" title="Close dock" aria-label="Close dock">&#10005;</button>
+      </div>
+      <div class="drawer-body rd-body">
+<section class="rd-pane sika-panel" id="sikaChatPanel" data-dock-pane="copilot" aria-label="btc_lord, Trading Brodaman for sika_x7 Quantx">
+  <header class="sika-panel-head">
+    <img class="sika-avatar" src="/assets/avatar.png" alt="btc_lord avatar" />
+    <div class="sika-id">
+      <strong>btc_lord <span class="sika-ai-pill">TRADING BRODAMAN</span></strong>
+      <span class="sika-model" id="sikaChatModel">deepseek/deepseek-v4.1-flash-1214</span>
+    </div>
+    <button class="btn" id="sikaChatClear" type="button" title="Clear conversation">Clear</button>
+    <button class="btn" id="sikaChatClose" type="button" title="Close">&#10005;</button>
+  </header>
+  <div class="sika-ctxbar">
+    <span class="sika-ctx-chip" id="sikaCtxChart">Chart <b>--</b></span>
+    <span class="sika-ctx-chip" id="sikaCtxRadar" title="Risk Intel market weather"><i class="ri-dot" aria-hidden="true"></i>Risk Intel <b>--</b></span>
+    <span class="sika-ctx-chip">Read-only &middot; no orders</span>
+  </div>
+  <div class="sika-voicebar" id="sikaVoiceBar" aria-label="btc_lord voice persona">
+    <label>Talk <select id="sikaLang" class="sika-vsel" title="Spoken language"><option value="gh_english">GH English</option><option value="gh_pidgin">GH Pidgin</option></select></label>
+    <label>Depth <select id="sikaLevel" class="sika-vsel" title="Explanation depth"><option value="beginner">Beginner</option><option value="pro">Pro</option></select></label>
+    <label>Voice <select id="sikaVoice" class="sika-vsel" title="Reference voice"><option value="male">Male</option></select></label>
+    <button class="btn sika-vtoggle" id="sikaAutoSpeak" type="button" aria-pressed="false" title="Speak every text reply automatically">Auto-Speak OFF</button>
+  </div>
+  <div class="sika-panel-note">Reads the chart symbol &amp; selected timeframe, the Core Watchlist, stored Judge verdicts and public news/fundamentals &middot; read-only, cannot place orders or change risk limits.</div>
+  <div class="sika-msgs" id="sikaChatMsgs"></div>
+  <div class="sika-suggest" id="sikaChatSuggest">
+    <button type="button" data-ask="Give me a concise read on the current BTC regime and what it means for new entries.">Regime</button>
+    <button type="button" data-ask="Analyze the chart symbol on screen: setup, momentum and main risks.">Chart setup</button>
+    <button type="button" data-ask="What is the volume and liquidity picture for the chart symbol?">Volume</button>
+    <button type="button" data-ask="How is the chart symbol ranging, and is there evidence of an up or down break?">Range / break</button>
+    <button type="button" data-ask="Check our Core Watchlist: what is standing out right now?">Watchlist</button>
+    <button type="button" data-ask="Explain the Judge verdict for the chart symbol using its stored evidence and risks.">Judge verdict</button>
+    <button type="button" data-ask="How correlated is the chart symbol to BTC right now? Compare beta, funding, volume and key risks.">BTC correlation</button>
+    <button type="button" data-ask="Summarize my open exposure and the main risks.">Risk check</button>
+    <button type="button" data-ask="What do RSI, MACD and Bollinger say on the chart symbol's current timeframe, and what does our RSI memory show?">RSI / MACD</button>
+    <button type="button" data-ask="What do funding, open interest, taker flow and top-trader positioning say about the chart symbol?">Flow / positioning</button>
+    <button type="button" data-ask="Read the SMC structure on my chart: order blocks, FVGs, EQH/EQL pools, last BOS/CHoCH and premium/discount zone.">SMC / OB-FVG</button>
+    <button type="button" data-ask="What is driving the chart symbol right now? Check fundamental news catalysts, source links and funding/OI context.">News / fundamentals</button>
+  </div>
+  <form class="sika-form" id="sikaChatForm">
+    <textarea id="sikaChatInput" rows="2" maxlength="1200" placeholder="Ask btc_lord about the chart, watchlist, news, Judge verdicts, risk..." aria-label="Message btc_lord"></textarea>
+    <button class="btn sika-mic" id="sikaChatMic" type="button" title="Voice input (click to start, click to stop)" aria-label="Voice input" aria-pressed="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    </button>
+    <button class="pri-btn" id="sikaChatSend" type="submit">Send</button>
+  </form>
+</section>
+      <div class="rd-pane ben-pane ben-pane-videos" id="benVidPane" data-dock-pane="videos">
         <div class="bv-search">
           <input class="ben-in" id="benVidQuery" type="text" maxlength="160" placeholder="Search videos: quantum upgrade, FOMC, ETF…" aria-label="Video search query" />
           <input class="ben-in" id="benVidCoin" type="text" maxlength="12" placeholder="COIN" aria-label="Coin ticker" />
@@ -262,18 +401,21 @@
           <span class="bv-status" id="benVidStatus">Idle</span>
         </div>
         <div class="bv-tavily" id="benVidTavilyBox" hidden>
-          <div class="bv-tavily-h"><b>Tavily Web Intel</b><span id="benVidTavilyMeta"></span></div>
+          <div class="bv-tavily-h"><b>Sika Brief · Tavily Web Intel</b><span id="benVidTavilyMeta"></span></div>
           <div id="benVidTavilyAnswer"></div>
           <div class="bv-tavily-links" id="benVidTavilyLinks"></div>
         </div>
         <div class="bv-player" id="benVidPlayer">
-          <div class="bv-player-h"><button class="ben-btn" id="benVidBack" type="button">← Back</button><span id="benVidTitle"></span></div>
           <div class="bv-frame-wrap"><iframe id="benVidFrame" title="YouTube video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+          <div class="bv-player-meta">
+            <div class="bv-player-h"><button class="ben-btn" id="benVidBack" type="button">← Back</button><span id="benVidTitle"></span></div>
+            <div class="bv-player-ch" id="benVidChannel"></div>
+          </div>
         </div>
+        <div class="bv-upnext-h" id="benVidUpNextH">Up next</div>
         <div class="bv-grid" id="benVidGrid"></div>
       </div>
-
-      <div class="ben-pane ben-pane-music" id="benMusPane">
+      <div class="rd-pane ben-pane ben-pane-music" id="benMusPane" data-dock-pane="music">
         <div class="bm-head">
           <input class="ben-in" id="benMusQuery" type="text" maxlength="120" placeholder="Song, artist or mood… (e.g. lofi beats, highlife)" aria-label="Music search" />
           <button class="ben-btn pri" id="benMusGo" type="button">Play</button>
@@ -284,6 +426,7 @@
           <div class="bm-frame-wrap"><iframe id="benMusFrame" title="btc_lord music player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
           <div class="bm-now">
             <div class="bm-now-t" id="benMusTitle">—</div>
+            <div class="bm-now-ch" id="benMusChannel"></div>
             <div class="bm-ctrls">
               <button class="ben-btn" id="benMusPrev" type="button" title="Previous">⏮</button>
               <button class="ben-btn" id="benMusToggle" type="button" title="Play / Pause">⏸</button>
@@ -294,105 +437,17 @@
         </div>
         <div class="bm-queue" id="benMusQueue"></div>
       </div>
-
-      <div class="ben-chrome">
-        <div class="ben-tabs" role="tablist" aria-label="btc_lord media card modes">
-          <button class="ben-tab on" type="button" role="tab" data-ben-mode="flag" title="Idle: Ghana flag + btc_lord">Flag</button>
-          <button class="ben-tab" type="button" role="tab" data-ben-mode="videos" title="YouTube Video Pulse + Tavily">Videos</button>
-          <button class="ben-tab" type="button" role="tab" data-ben-mode="music" title="Music for trading">Music</button>
-        </div>
-        <span class="ben-chrome-sp"></span>
-        <button
-          class="ben-pqc-pill"
-          id="benPqcBtn"
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-controls="benPqcSheet"
-          title="Post-quantum security status &amp; X-Ray vault"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6l8-3z"/>
-            <path d="M9.5 12l1.8 1.8L15 10"/>
-          </svg>
-          <span id="benPqcLbl">SEC</span>
-        </button>
-        <button class="ben-icon-btn" id="benExpandBtn" type="button" title="Expand / dock media card" aria-label="Expand media card">⤢</button>
-        <button class="ben-gear" id="benGear" type="button" title="Adjust flag, image &amp; bot" aria-label="Adjust flag and bot">⚙</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- WORKSPACE -->
-  <div class="workspace">
-    <nav class="ta-rail" id="taRail" aria-label="TA Drawing Toolbar"></nav>
-    <div class="chart-stage" id="chartWrap">
-      <div id="lg"></div>
-      <canvas id="cv"></canvas>
-      <div class="ta-hint" id="taHint"></div>
-      <div class="ta-stylebar" id="taStyleBar">
-        <div id="taSwatchRow" style="display:flex;gap:5px;align-items:center"></div>
-        <div class="ta-sb-sep"></div>
-        <button class="ta-sb-btn" data-lw="1">1px</button>
-        <button class="ta-sb-btn" data-lw="2">2px</button>
-        <button class="ta-sb-btn" data-lw="3">3px</button>
-        <div class="ta-sb-sep"></div>
-        <button class="ta-sb-btn" data-ls="solid">───</button>
-        <button class="ta-sb-btn" data-ls="dashed">- -</button>
-        <button class="ta-sb-btn" data-ls="dotted">···</button>
-        <div class="ta-sb-sep" id="taFontSep"></div>
-        <span class="ta-font-wrap" id="taFontWrap" title="Font size (px) — type a value, or drag the text handle on the chart up/down">
-          <span class="ta-sb-lbl">Aa</span>
-          <input class="ta-font-in" id="taFontSize" type="number" min="8" max="96" step="1" value="14" aria-label="Selected text font size" />
-          <span class="ta-sb-lbl">px</span>
-        </span>
-        <div class="ta-sb-sep" id="taExtSep"></div>
-        <button class="ta-sb-btn" id="taExtBtn" title="Extend (None / Right / Both)">─</button>
-        <div class="ta-sb-sep"></div>
-        <button class="ta-sb-btn" id="taCloneBtn" title="Duplicate">⧉</button>
-        <button class="ta-sb-btn" id="taLockBtn" title="Lock item">🔓</button>
-        <button class="ta-sb-btn danger" id="taDelBtn" title="Delete">🗑</button>
-      </div>
-      <input id="taInlineInput" type="text" placeholder="Type annotation, Enter…" />
-      <div id="fpTapHud"></div>
-      <div class="tooltip" id="tooltip"></div>
-      <div class="chart-empty on" id="chartEmpty">
-        <div class="sk" id="skBars"></div>
-        <div class="ce-t" id="ceTitle">Loading BTCUSDT…</div>
-        <div class="ce-s" id="ceSub">Connecting Binance USD-M Futures market stream…</div>
-        <button class="btn" id="bRetry" type="button">Retry</button>
-      </div>
-      <div class="fl-ctrl" id="flCtrl">
-        <button id="bAuto" class="on" type="button" title="Auto-scale price">A</button>
-        <button id="bFit" type="button" title="Reset view">&#10530;</button>
-        <button id="bFocusChart" type="button" title="Expand chart / restore cards (F)">&#x26F6;</button>
-        <button id="fpLiveBtn" type="button" style="display:none" title="Live footprint follow">● LIVE</button>
-      </div>
-    </div>
-
-    <div class="drawer-backdrop" id="drawerBg"></div>
-    <aside class="drawer" id="drawer">
-      <div class="drawer-hd">
-        <strong id="drawerTitle">Market &amp; Flow</strong>
-        <button class="btn" id="bCloseDrawer" type="button" style="width:30px;height:30px;padding:0;border-radius:50%;justify-content:center">&#10005;</button>
-      </div>
-      <div class="drawer-tabs" id="drawerTabs">
-        <button class="on" data-dtab="movers" type="button">Movers</button>
-        <button data-dtab="dom" type="button">DOM</button>
-        <button data-dtab="tape" type="button">Tape</button>
-      </div>
-      <div class="drawer-body">
-        <div id="paneMovers" style="display:flex;flex-direction:column;gap:6px">
+        <div class="rd-pane" id="paneMovers" data-dock-pane="markets">
           <input class="drawer-search" id="mvSearch" placeholder="Search pair (e.g. JELLY, SOL)…" />
-          <div id="mvList" style="display:flex;flex-direction:column;gap:3px"></div>
+          <div id="mvList" style="display:flex;flex-direction:column;gap:3px;min-height:0;overflow-y:auto"></div>
         </div>
-        <div id="paneDom" style="display:none;flex-direction:column;gap:3px">
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:0 4px"><span>Price</span><span>Size / Cum</span></div>
+        <div class="rd-pane" id="paneDom" data-dock-pane="book">
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:0 4px;flex:none"><span>Price</span><span>Size / Cum</span></div>
           <div class="dom-list" id="domAsks"></div>
           <div class="dom-mid"><span id="domLast">—</span><span id="domSpread" style="color:var(--mut);font-size:10px">—</span></div>
           <div class="dom-list" id="domBids"></div>
         </div>
-        <div id="paneTape" style="display:none;flex-direction:column;gap:4px"></div>
+        <div class="rd-pane" id="paneTape" data-dock-pane="tape" style="overflow-y:auto"></div>
       </div>
     </aside>
   </div>
@@ -486,51 +541,7 @@
   <img src="/assets/avatar.png" alt="btc_lord avatar" />
   <span class="sika-fab-txt">Ask btc_lord</span>
 </button>
-<section class="sika-panel" id="sikaChatPanel" aria-label="btc_lord, Trading Brodaman for sika_x7 Quantx">
-  <header class="sika-panel-head">
-    <img class="sika-avatar" src="/assets/avatar.png" alt="btc_lord avatar" />
-    <div class="sika-id">
-      <strong>btc_lord <span class="sika-ai-pill">TRADING BRODAMAN</span></strong>
-      <span class="sika-model" id="sikaChatModel">deepseek/deepseek-v4.1-flash-1214</span>
-    </div>
-    <button class="btn" id="sikaChatClear" type="button" title="Clear conversation">Clear</button>
-    <button class="btn" id="sikaChatClose" type="button" title="Close">&#10005;</button>
-  </header>
-  <div class="sika-ctxbar">
-    <span class="sika-ctx-chip" id="sikaCtxChart">Chart <b>--</b></span>
-    <span class="sika-ctx-chip" id="sikaCtxRadar" title="Risk Intel market weather"><i class="ri-dot" aria-hidden="true"></i>Risk Intel <b>--</b></span>
-    <span class="sika-ctx-chip">Read-only &middot; no orders</span>
-  </div>
-  <div class="sika-voicebar" id="sikaVoiceBar" aria-label="btc_lord voice persona">
-    <label>Talk <select id="sikaLang" class="sika-vsel" title="Spoken language"><option value="gh_english">GH English</option><option value="gh_pidgin">GH Pidgin</option></select></label>
-    <label>Depth <select id="sikaLevel" class="sika-vsel" title="Explanation depth"><option value="beginner">Beginner</option><option value="pro">Pro</option></select></label>
-    <label>Voice <select id="sikaVoice" class="sika-vsel" title="Reference voice"><option value="male">Male</option></select></label>
-    <button class="btn sika-vtoggle" id="sikaAutoSpeak" type="button" aria-pressed="false" title="Speak every text reply automatically">Auto-Speak OFF</button>
-  </div>
-  <div class="sika-panel-note">Reads the chart symbol &amp; selected timeframe, the Core Watchlist, stored Judge verdicts and public news/fundamentals &middot; read-only, cannot place orders or change risk limits.</div>
-  <div class="sika-msgs" id="sikaChatMsgs"></div>
-  <div class="sika-suggest" id="sikaChatSuggest">
-    <button type="button" data-ask="Give me a concise read on the current BTC regime and what it means for new entries.">Regime</button>
-    <button type="button" data-ask="Analyze the chart symbol on screen: setup, momentum and main risks.">Chart setup</button>
-    <button type="button" data-ask="What is the volume and liquidity picture for the chart symbol?">Volume</button>
-    <button type="button" data-ask="How is the chart symbol ranging, and is there evidence of an up or down break?">Range / break</button>
-    <button type="button" data-ask="Check our Core Watchlist: what is standing out right now?">Watchlist</button>
-    <button type="button" data-ask="Explain the Judge verdict for the chart symbol using its stored evidence and risks.">Judge verdict</button>
-    <button type="button" data-ask="How correlated is the chart symbol to BTC right now? Compare beta, funding, volume and key risks.">BTC correlation</button>
-    <button type="button" data-ask="Summarize my open exposure and the main risks.">Risk check</button>
-    <button type="button" data-ask="What do RSI, MACD and Bollinger say on the chart symbol's current timeframe, and what does our RSI memory show?">RSI / MACD</button>
-    <button type="button" data-ask="What do funding, open interest, taker flow and top-trader positioning say about the chart symbol?">Flow / positioning</button>
-    <button type="button" data-ask="Read the SMC structure on my chart: order blocks, FVGs, EQH/EQL pools, last BOS/CHoCH and premium/discount zone.">SMC / OB-FVG</button>
-    <button type="button" data-ask="What is driving the chart symbol right now? Check fundamental news catalysts, source links and funding/OI context.">News / fundamentals</button>
-  </div>
-  <form class="sika-form" id="sikaChatForm">
-    <textarea id="sikaChatInput" rows="2" maxlength="1200" placeholder="Ask btc_lord about the chart, watchlist, news, Judge verdicts, risk..." aria-label="Message btc_lord"></textarea>
-    <button class="btn sika-mic" id="sikaChatMic" type="button" title="Voice input (click to start, click to stop)" aria-label="Voice input" aria-pressed="false">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-    </button>
-    <button class="pri-btn" id="sikaChatSend" type="submit">Send</button>
-  </form>
-</section>
+
 
 <div id="toast"></div>
 

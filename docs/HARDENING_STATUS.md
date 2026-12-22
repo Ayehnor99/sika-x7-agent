@@ -32,7 +32,11 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [x] Strict CSP: shell now has one hashed pre-paint `<head>` script (theme/scheme/comfort before first paint); app JS/CSS is external `/assets/*`; CSP `script-src 'self' 'sha256-…'; script-src-attr 'none'`, `font-src 'self'`, `frame-src` YouTube-nocookie/YouTube, `connect-src 'self' wss://fstream.binance.com`
 
 ## Phase 2 — App shell grid, unified right dock, zero empty space
-- [ ] Pending
+- [x] CSS Grid shell: `.app` rows `header / deck / workspace / toolbar`; workspace columns `minmax(0, 1fr) var(--dock-w, 0px)`; dock is a real grid column so the price axis and latest candle/footprint bar are never covered; removed the `sika-chat-open` margin-right chat push and `ben-expanded` fixed desktop overlay; deduplicated the replaced deck/drawer/chat/media CSS blocks in `components.css`
+- [x] Unified resizable right dock: **Copilot | Videos | Music | Markets | Book | Tape**; preserved all existing IDs/hooks (`#sikaChatPanel`, `#benVidPane`, `#benMusPane`, `#paneMovers`, `#paneDom`, `#paneTape`, `#benPqcBtn`, `#benPqcSheet`, `SikaBenCard`); desktop width `clamp(340px, 28vw, 480px)` with drag handle 320–560px persisted in `sikax7_v1.dockW`; below 1100px bottom sheet with peek / half / full snap states; `#benVidFrame` and `#benMusFrame` permanently inside the dock (never reparented or replaced on tab switch/close); `#benBar` stays permanently in the deck with Flag card, `#benPqcBtn`, and compact “Now playing” strip while media is playing
+- [x] Container queries: `container-type: inline-size` on `.pulse-card`, `.center-card`, and `.ben-bar`; card internals respond to their own inline width; removed the old rule that hid `#pulseCard` when chat opened below 1800px
+- [x] Zero empty space: desktop deck measured **125px** (5px padding + 120px stretch-matched cards); at ≥1440px timeframes + indicators share one row, `Last Break` sits beside layer chips, and Pulse prints collapse to 1 line; Videos pane pins full-width 16:9 player → title/channel → scrollable Up next list filling remaining height with brief collapsed to headline; Music pane full-width 16:9 player → title + transport controls → queue with thumbnails and durations filling remaining height; candle chart defaults to 8 bars right of latest candle with `Latest` pill working in Candles and Footprint; Footprint history draws quiet normal candles plus one vertical `Order flow from HH:MM` divider (no repeated per-bar `OHLC` labels); Footprint price range fits all visible bars (`focusN` removed); bottom toolbar `.dock-wrap` is **48px**
+- [x] Controls match active chart mode: one `Candles | Footprint` switch (SMC and TA remain overlays); Footprint mode hides VOL, MACD, RSI and the legacy Candles style button; deleted the two filler status sentences
 
 ## Phase 3 — `#0b0b0b` dark theme, canvas contrast, flag shader polish
 - [ ] Pending
@@ -221,5 +225,27 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - CSP: pre-paint script SHA-256 hash matches header; browser smoke zero console/CSP errors (see final PR evidence)
   - visual: computed styles (65 selectors × dark/light + all 12 token states) zero diffs vs baseline; fresh screenshots after refactor captured for comparison (live market/tape values differ as expected; layout/metrics verified)
 
+## Phase 2 implementation notes & evidence
+
+- Files: `src/frontend/styles/layout.css` (grid shell, workspace columns, unified dock, mobile bottom sheet, chat pane), `src/frontend/styles/components.css` (compressed deck, card container queries, media/video/music panes, 48px toolbar; old deck/drawer/chat/media blocks removed), `src/frontend/js/app.js` (dock state/tabs/resize/snap/persistence, chart-type switch controls, Latest pill, footprint history/range), `src/frontend/js/media.js` (same-node iframe playback, Now playing strip, thumbnails/durations queue), `src/sika_x7_agent/api/static/sika_x7_ui.html` (dock markup + panes, permanent `#benBar`, Latest pill, switch), built assets, tests/docs.
+- Build: `ESBUILD_BIN=… node scripts/build_frontend.mjs` → `app.js 399.7 KB · app.css 173.8 KB · 4 woff2`; built `app.css` starts with `@layer tokens, base, layout, components, themes;` and has no unlayered top-level rules.
+- Tests:
+  - `uv run pytest -o addopts='' -q --disable-warnings` → **323 passed**
+  - `node --test tests-js/*.test.mjs` → **8 passed**
+  - `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → **no leaks found**
+  - `uv run bandit -r src -ll -q` → exit 0
+  - `node --check` all frontend JS modules + built `app.js` → OK
+  - `tests/test_phase2_layout.py` covers dock markup/IDs/tab order, grid rows/columns, container queries, removed push/overlay rules, 48px toolbar, media-pane contracts, Latest pill/history/range logic
+- Browser verification (`/tmp/opencode/phase2/final`, CDP at 1366×768 / 1440×900 / 1920×1080 / 844×390 / 360×740, dark + light, desktop dock closed and open on Copilot, Videos and Music):
+  - **36 states**, 0 horizontal overflow, 0 dock/chart overlap, 0 clipped controls, 0 console errors, 0 CSP violations
+  - chart height: **525px = 68%** at 1366×768, **657px = 73%** at 1440×900, **837px = 78%** at 1920×1080 (all ≥65%)
+  - deck height: **125px** at every desktop state; toolbar `.dock-wrap`: **48px** everywhere
+  - iframe preservation check: `#benVidFrame` / `#benMusFrame` remained the same connected nodes inside the dock across Videos → Music → Copilot → closed → reopened; `iframesInDeck=false`
+  - synthetic video/music player check: full-width 16:9 frames (362×204 at 1366), title/channel, Up-next scroll, queue thumbnails durations, Now playing strip title
+  - PQC: `#benPqcBtn` opens `#benPqcSheet` in-viewport (`330×398`)
+  - resize: dock width 382px → 472px persisted as `sikax7_v1.dockW`; clamp 320–560px
+  - mobile bottom sheet: peek/half/full fit inside workspace with chart remaining visible (no overflow/overlap)
+- Screenshots: `/tmp/opencode/phase2/final/*.png` (not committed); pre-edit baseline at `/tmp/opencode/phase2/baseline/`.
+
 ## Next gate
-**STOP for owner approval before Phase 2.**
+**STOP for owner review before Phase 3.**

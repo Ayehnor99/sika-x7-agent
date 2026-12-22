@@ -321,21 +321,22 @@ def test_ui_file_exists():
 
 
 def test_desktop_deck_fit_layout_rules():
-    """Laptop deck structure: 3-column deck with the always-visible media card; cards never clip."""
+    """Phase 2 laptop deck: one compact row with the permanent #benBar media card."""
     block = (STYLES_DIR / "components.css").read_text(encoding="utf-8")
-    # Empty-shell collapse rule remains as a fallback.
-    assert ".panel-deck > .ben-bar:empty" in block
-    # The shared btc_lord media card (#benBar) is always visible in the deck
-    # (layers make the old !important override unnecessary).
-    assert ".panel-deck > .ben-bar { display: flex;" in block
-    assert '.ben-bar[data-media-mode="videos"] .ben-pane-videos' in block
-    assert '.ben-bar[data-media-mode="music"] .ben-pane-music' in block
-    # Cards stretch to equal height and never clip their content.
+    # One-row desktop deck, equal card heights (~125px deck: 5px top padding + 120px cards).
     assert "align-items: stretch" in block
-    assert "overflow: visible" in block
-    # Bottom inset clears the 22px rounded corners.
-    assert "padding: 11px 14px 14px" in block
-    # Laptop-narrow compaction and dock-open fallback are present.
-    assert "max-width: 1279px" in block and "max-width: 1799px" in block
-    # PULSE dock hint explains auto-hide while chat docks.
-    assert "function syncPulseDockHint" in js_text()
+    assert "height: 120px" in block
+    assert ".panel-deck > .pulse-card.on," in block
+    assert ".panel-deck > .smc-bar.on," in block
+    assert ".panel-deck > .ben-bar {" in block
+    # Shared media card stays permanently in the deck; video/music iframes live in the right dock.
+    assert ".panel-deck > .ben-bar { display: flex;" in block
+    assert "container-type: inline-size;" in block
+    assert ".ben-bar[data-media-mode=\"videos\"] .ben-pane-videos" not in block
+    assert ".ben-bar[data-media-mode=\"music\"] .ben-pane-music" not in block
+    # Old sx7-deck-fit chat-hide rule is gone.
+    assert "max-width: 1799px" not in block
+    # PULSE hint stays harmless (no chat-push auto-hide).
+    source = js_text()
+    assert "function syncPulseDockHint" in source
+    assert "Order Flow Pulse is docked away while btc_lord chat is open" not in source
