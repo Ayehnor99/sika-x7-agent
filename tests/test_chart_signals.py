@@ -8,21 +8,17 @@ import subprocess
 
 import pytest
 
-from sika_x7_agent.api.app import UI_HTML_PATH
+from tests.ui_source import JS_DIR, ui_source_text
 
 
 def _html() -> str:
-    return UI_HTML_PATH.read_text(encoding="utf-8")
-
-
-def _scripts(html: str) -> list[str]:
-    return [m.group(1) for m in re.finditer(r"<script[^>]*>(.*?)</script>", html, re.S)]
+    return ui_source_text()
 
 
 def _extract_risk_helpers(html: str) -> str:
-    start = html.index("function riNum(")
-    end = html.index("function riTrickClass(", start)
-    return html[start:end]
+    # Phase 1B: risk helpers live in src/frontend/js/risk.js as ESM exports.
+    text = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    return text.replace("export ", "")
 
 
 def test_risk_intel_markup_and_old_signals_removed():
@@ -106,17 +102,23 @@ def test_risk_intel_tabs_and_feature_reset_hooks_are_consistent():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_inline_scripts_have_valid_js_syntax(tmp_path):
-    scripts = _scripts(_html())
+    # Phase 1B: all app code lives in ES modules under src/frontend/js plus the
+    # pre-paint inline script in the HTML shell. Every JS file must parse.
+    scripts = list(JS_DIR.glob("*.js"))
     assert scripts
-    for i, script in enumerate(scripts):
-        if not script.strip():
-            continue
-        p = tmp_path / f"script_{i}.js"
-        p.write_text(script, encoding="utf-8")
+    for path in scripts:
         proc = subprocess.run(
-            ["node", "--check", str(p)], capture_output=True, text=True
+            ["node", "--check", str(path)], capture_output=True, text=True
         )
-        assert proc.returncode == 0, f"script {i}: {proc.stderr}"
+        assert proc.returncode == 0, f"{path.name}: {proc.stderr}"
+    html = (JS_DIR.parents[2] / "src" / "sika_x7_agent" / "api" / "static" / "sika_x7_ui.html").read_text(encoding="utf-8")
+    inline = [m.group(1) for m in re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S)]
+    assert inline  # pre-paint theme script only
+    for i, script in enumerate(inline):
+        p = tmp_path / f"inline_{i}.js"
+        p.write_text(script, encoding="utf-8")
+        proc = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

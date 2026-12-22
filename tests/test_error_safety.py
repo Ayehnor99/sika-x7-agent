@@ -7,7 +7,7 @@ import sys
 
 from fastapi.testclient import TestClient
 
-from sika_x7_agent.api.app import UI_HTML_PATH, create_app
+from sika_x7_agent.api.app import create_app
 from sika_x7_agent.error_safety import (
     ERROR_MESSAGES,
     SecretRedactingFilter,
@@ -16,6 +16,7 @@ from sika_x7_agent.error_safety import (
     user_message_for_code,
 )
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 
 def test_redact_text_scrubs_query_headers_bearer_and_key_literals(monkeypatch):
@@ -94,7 +95,7 @@ def test_error_payload_never_echoes_dangerous_detail(monkeypatch):
 def test_ui_error_table_covers_every_backend_code():
     import re
 
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     block = html.split("const ERROR_TEXT = {", 1)[1].split("\n  };", 1)[0]
     keys = {
         a or b
@@ -154,7 +155,7 @@ def test_fundamentals_providers_return_safe_error_codes():
 
 
 def test_ui_shell_has_no_env_var_names_or_raw_error_dumps():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert "YOUTUBE_API_KEY" not in html
     assert "TAVILY_API_KEY" not in html
     assert "str(exc)" not in html

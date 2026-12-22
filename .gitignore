@@ -36,6 +36,7 @@ data/
 .DS_Store
 
 # Build artifacts
+node_modules/
 dist/
 build/
 *.egg-info/

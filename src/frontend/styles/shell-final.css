@@ -1,0 +1,53 @@
+/* ===== sika_x7 · v7 FINAL POLISH (layered last: refines the skin, replaces nothing) ===== */
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+
+/* NEW 1 · calmer dark palette */
+:root[data-theme=dark]{--fg:#d3d6dd;--fg-hi:#f1f3f7;--mut:#868c9b;--well:#0e1013;--grid:rgba(255,255,255,.032);--line:rgba(255,255,255,.055);--gold:#f0b54a;--smc:#b0a4f5;--smc-soft:rgba(176,164,245,.14);--up-w:rgba(52,196,143,.10);--dn-w:rgba(240,98,112,.10)}
+:root[data-scheme=tv][data-theme=dark]{--up:#2fbb88;--dn:#e8585f}
+:root[data-scheme=bn][data-theme=dark]{--up:#2ec58d;--dn:#ee5a6c}
+:root[data-scheme=bo][data-theme=dark]{--up:#4c8ff5;--dn:#eda63a}
+.chart-stage{background:radial-gradient(130% 100% at 50% 0%,color-mix(in srgb,var(--well),#fff 4%),var(--well) 62%)}
+
+/* NEW 2 · Warm mode (canvas re-reads these tokens, so candles/grid warm up too) */
+:root[data-comfort="1"][data-theme=dark]{--bg:#1a1816;--bg1:#1a1816;--bg2:#12110f;--bg3:#232019;--btn-bg:#1a1816;--well:#100f0d;--raised-bg:linear-gradient(145deg,#221f1b,#161411);--fg:#dad4ca;--fg-hi:#f4efe6;--mut:#8f887b;--grid:rgba(255,236,210,.034);--line:rgba(255,236,210,.06);--line-hi:rgba(255,236,210,.12);--sh-l:rgba(70,62,52,.42);--hud:rgba(16,15,13,.92)}
+:root[data-comfort="1"][data-theme=light]{--bg:#f3efe8;--bg1:#f3efe8;--bg2:#ebe6dd;--bg3:#faf7f2;--btn-bg:#f3efe8;--well:#eee9e0;--sh-d:rgba(180,170,152,.6);--hud:rgba(243,239,232,.92)}
+
+/* NEW 3+4 · shared card anatomy: per-card accent rail */
+.risk-bar,.ben-bar,.smc-bar{position:relative;--ca:var(--acc)}
+.ben-bar{--ca:var(--gold)}.smc-bar{--ca:var(--smc)}
+.risk-bar::before,.ben-bar::before,.smc-bar::before{content:"";position:absolute;left:22px;right:22px;top:0;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,transparent,var(--ca),transparent);opacity:.5;pointer-events:none}
+:root[data-theme=dark] .ben-bar{background:radial-gradient(120% 140% at 0% 0%,rgba(240,181,74,.075),transparent 55%),var(--raised-bg)}
+:root[data-theme=dark] .smc-bar{background:radial-gradient(120% 140% at 0% 0%,rgba(176,164,245,.085),transparent 55%),var(--raised-bg)}
+
+/* NEW 3 · info-card accents */
+@media (min-width:681px){.smc-layers{flex-wrap:wrap;overflow:visible}}
+
+/* NEW 4 · SMC layer legend: hollow ring = off, glowing LED = on, colour = what it draws on the chart */
+.smc-lbtn{gap:6px}
+.smc-lbtn::before{content:"";display:inline-block;flex:none;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--lc,var(--smc));background:transparent;box-shadow:none;opacity:.55}
+.smc-lbtn.on::before{background:var(--lc,var(--smc));box-shadow:0 0 7px var(--lc,var(--smc));opacity:1}
+.smc-lbtn.on{color:var(--fg-hi)}
+.smc-lbtn[data-layer=sw]{--lc:#d5d9e2}.smc-lbtn[data-layer=it]{--lc:var(--smc)}.smc-lbtn[data-layer=ob]{--lc:#5b9bff}
+.smc-lbtn[data-layer=fvg]{--lc:var(--up)}.smc-lbtn[data-layer=eq]{--lc:var(--gold)}.smc-lbtn[data-layer=hl]{--lc:var(--dn)}.smc-lbtn[data-layer=pd]{--lc:var(--mut)}
+.smc-diag{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* NEW 5 · chart comfort: steady digits, calmer price flash, TF underline LED */
+#px,#pc,.stats-inline b,#lg b,.rc-grid b,.r-table td,.mv-row,.st-bd{font-variant-numeric:tabular-nums}
+#pc{padding:4px 9px;border-radius:9px;background:var(--bg);box-shadow:var(--inset-sm)}
+@keyframes fu{from{color:color-mix(in srgb,var(--up) 75%,var(--fg-hi))}to{color:var(--fg-hi)}}
+@keyframes fd{from{color:color-mix(in srgb,var(--dn) 75%,var(--fg-hi))}to{color:var(--fg-hi)}}
+#px.fu{animation:fu .45s ease-out}#px.fd{animation:fd .45s ease-out}
+.tfbar button.on:not(#tType){position:relative;padding-bottom:8px}
+.tfbar button.on:not(#tType)::after{content:"";position:absolute;left:50%;bottom:1px;width:16px;height:2px;margin-left:-8px;border-radius:2px;background:var(--acc);box-shadow:0 0 8px var(--glow)}
+
+/* NEW 6 · Focus mode also hides the radar */
+html.hide-panels .radar-bar{display:none!important}
+
+/* NEW 8 · Ask SIKA stays off the chart on wide screens */
+.sika-fab{opacity:.92}.sika-fab:hover{opacity:1}
+@media (min-width:1100px) and (max-width:1499px){.sika-fab .sika-fab-txt{display:none}.sika-fab{padding:6px}}
+@media (min-width:1500px){
+  .sika-fab,html:has(.drawer.on) .sika-fab{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:var(--gutter)}
+  .sika-panel{bottom:86px;right:var(--gutter)}
+}

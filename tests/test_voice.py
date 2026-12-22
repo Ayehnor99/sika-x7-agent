@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from pydantic_ai.models.test import TestModel
 
-from sika_x7_agent.api.app import UI_HTML_PATH, create_app
+from sika_x7_agent.api.app import create_app
 from sika_x7_agent.config import AppSettings
 from sika_x7_agent.contracts import VoiceScript
 from sika_x7_agent.judge.agent import VOICE_INSTRUCTIONS, Judge
@@ -29,6 +29,7 @@ from sika_x7_agent.voice import (
     normalize_for_sika_voice,
 )
 from tests.test_api import API_KEY, VERDICT, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 
 def _settings(**overrides: object) -> AppSettings:
@@ -1004,7 +1005,7 @@ def test_voice_rate_limit():
 
 
 def test_voice_ui_and_modal_scaffold_static_checks():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert 'id="sikaChatMic"' in html
     assert "navigator.mediaDevices.getUserMedia" in html
     assert "/api/voice/chat" in html
@@ -1025,7 +1026,7 @@ def test_voice_ui_and_modal_scaffold_static_checks():
 
 
 def test_voice_ui_escapes_and_does_not_trust_browser_chart_context():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     # Voice sends only symbol/interval from the server-validated UI state.
     assert "chart_context" not in html
     assert "/api/sika/voice-chat" not in html

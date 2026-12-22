@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
-from sika_x7_agent.api.app import UI_HTML_PATH, create_app
+from sika_x7_agent.api.app import create_app
 from sika_x7_agent.clients.binance_public import PUBLIC_WHITELIST
 from sika_x7_agent.indicators import (
     INTERVAL_MS,
@@ -39,6 +39,7 @@ from sika_x7_agent.tools.read_tools import (
 )
 from tests.helpers import make_digest
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 _H1 = INTERVAL_MS["1h"]
 _BASE = 1_700_000_000_000 - (1_700_000_000_000 % _H1)
@@ -1057,7 +1058,7 @@ def test_indicators_memory_and_positioning_api_routes():
 
 
 def test_ui_exposes_indicator_prompts_and_auto_memory_sync():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert "RSI / MACD" in html and "Flow / positioning" in html
     assert "syncIndicatorMemory" in html
     assert "/market/indicators?symbol=" in html

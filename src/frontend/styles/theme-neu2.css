@@ -1,0 +1,72 @@
+/* ============================================================
+   v2 — DARK POLISH + PHONE COMPACTION
+   ============================================================ */
+
+/* Convex surface (dark) / flat surface (light) + a 1px edge highlight.
+   Raised things now catch light on their top-left edge, like the light theme. */
+:root{--raised-bg:var(--bg);--hi:inset 1px 1px 0 rgba(255,255,255,.85)}
+:root[data-theme=dark]{--raised-bg:linear-gradient(145deg,#1e2127,#14161a);--hi:inset 1px 1px 0 rgba(255,255,255,.05)}
+:root{
+  --raise:7px 7px 16px var(--sh-d),-7px -7px 16px var(--sh-l),var(--hi);
+  --raise-sm:4px 4px 9px var(--sh-d),-4px -4px 9px var(--sh-l),var(--hi);
+}
+.btn,.dock button,#tType,.mini-btn,.r-tab,.smc-lbtn,.chip,.fl-ctrl button,.drawer-tabs button{background:var(--raised-bg)}
+.risk-bar,.drawer,.sheet,.r-card,#toast,#snpToast{background:var(--raised-bg)}
+
+/* info-card bars share ONE dark recipe (no more brown/gold wash) */
+:root[data-theme=dark] .ben-bar{background:linear-gradient(120deg,rgba(245,158,11,.07),transparent 50%),var(--raised-bg)}
+:root[data-theme=dark] .smc-bar{background:linear-gradient(120deg,rgba(169,156,240,.07),transparent 50%),var(--raised-bg)}
+:root[data-theme=dark] .radar-bar{background:linear-gradient(120deg,rgba(16,185,129,.06),transparent 50%),var(--raised-bg)}
+:root[data-theme=light] .ben-bar{background:linear-gradient(120deg,var(--gold-soft),transparent 50%),var(--bg)}
+
+/* layer toggles: calm violet text + LED when on (was loud orange) */
+.smc-lbtn{font-size:10.5px;font-weight:700}
+.smc-lbtn.on{color:var(--smc)}
+.smc-lbtn.on::before,.r-tab.on::before{content:"";display:inline-block;width:5px;height:5px;margin-right:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor;vertical-align:middle}
+.smc-diag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#riskHeadline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* chart helper keys sit in the bottom corner, off the RSI pane */
+.fl-ctrl{left:10px;bottom:3px}.fl-ctrl button{width:26px;height:26px;font-size:11px}
+
+/* panel toggle (button is injected by script) */
+html.hide-panels .risk-bar,html.hide-panels .ben-bar,html.hide-panels .smc-bar{display:none!important}
+#bPanels{width:42px;height:42px;padding:0;border-radius:50%;justify-content:center}
+
+/* ---------- PHONE ---------- */
+@media (max-width:680px){
+  /* header: row 1 = logo · symbol · keys, row 2 = price */
+  .topbar{padding:8px 12px 2px;gap:6px 8px;flex-wrap:wrap}
+  .ver-pill{display:none}
+  .brand svg{width:15px;height:15px}.brand>span:first-of-type{font-size:20px}
+  .sym-box{flex:1 1 auto;max-width:none;min-width:0;padding:5px 11px;border-radius:13px}
+  #sym{width:100%;font-size:13px}
+  .top-acts{order:2;gap:6px;margin-left:0}
+  .top-acts .btn{padding:6px 12px;font-size:11.5px}
+  #bSetup,#bPanels{width:34px;height:34px;font-size:14px;padding:0}
+  .px-blk{order:10;flex-basis:100%;gap:8px}
+  #px{font-size:19px;letter-spacing:1px}#pc{font-size:12px}
+
+  .tfbar{padding:0 10px 4px;gap:2px}
+  .tfbar button:not(#tType){font-size:12px;padding:4px 7px}
+  .tfbar button.on:not(#tType){font-size:17px}
+  #tType{padding:5px 11px;font-size:11px}
+
+  /* info panels: keep the verdict, drop the prose */
+  .risk-bar,.ben-bar,.smc-bar,.radar-bar{margin:4px 8px 0;padding:7px 11px;border-radius:16px;gap:4px 6px;font-size:10px;box-shadow:var(--raise-sm)}
+  #riskMeta,#smcCntPill{display:none}
+  .smc-tag,.smc-pill{font-size:9.5px;padding:2px 7px}
+  .smc-top .btn{padding:3px 9px;font-size:10px}
+  .smc-diag{font-size:10px}
+  .smc-lbtn{font-size:9.5px;padding:3px 8px}
+
+  /* chart gets the room */
+  .workspace{padding:4px 6px 6px;gap:8px}
+  .chart-stage{border-radius:18px}
+  #lg{top:4px;left:7px;gap:2px 5px}
+  #lg span{font-size:9.5px;padding:1px 7px}
+  #lg span:not(:first-child){display:none}          /* OHLC only; EMA/VWAP values live on the lines */
+
+  .dock{padding:7px 10px calc(7px + env(safe-area-inset-bottom,0));gap:7px}
+  .dock button{padding:7px 12px;font-size:11px;border-radius:12px}
+}

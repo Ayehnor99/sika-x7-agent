@@ -1,0 +1,31 @@
+/* Desktop: SIKA chat docks into its own right column; never covers chart/price. */
+@media (min-width: 1100px) {
+  html.sika-chat-open { --sika-dock-w: clamp(340px, 30vw, 450px); --sika-dock-right: 14px; }
+  html.sika-chat-open .panel-deck,
+  html.sika-chat-open .workspace,
+  html.sika-chat-open .dock-wrap {
+    width: auto;
+    max-width: none;
+    margin-right: calc(var(--sika-dock-w) + var(--sika-dock-right) + 14px);
+  }
+  html.sika-chat-open .sika-panel,
+  html.sika-chat-open:has(.drawer.on) .sika-panel {
+    right: var(--sika-dock-right);
+    width: var(--sika-dock-w);
+    top: 72px;
+    bottom: 124px;
+    height: auto;
+  }
+  html.sika-chat-open .sika-fab { right: var(--sika-dock-right); }
+}
+@media (min-width: 1500px) {
+  html.sika-chat-open { --sika-dock-right: var(--gutter); }
+  html.sika-chat-open .sika-panel,
+  html.sika-chat-open:has(.drawer.on) .sika-panel {
+    top: 72px;
+    bottom: 86px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1499px) {
+  html.sika-chat-open .sika-fab { bottom: 68px; }
+}

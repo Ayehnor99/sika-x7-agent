@@ -1,0 +1,9 @@
+.ta-font-def { display:inline-flex; align-items:center; gap:4px; font:700 10px var(--sans); color:var(--mut); white-space:nowrap; }
+.ta-font-def input, .ta-font-in {
+  width: 46px; height: 24px; padding: 0 4px; border: 0; border-radius: 8px;
+  background: var(--bg); color: var(--fg-hi); box-shadow: var(--inset-sm);
+  font: 700 10.5px var(--sans); text-align: center; outline: none;
+}
+.ta-font-def input:focus, .ta-font-in:focus { box-shadow: var(--inset-sm), 0 0 0 1.5px var(--ta); }
+.ta-font-wrap { display:none; align-items:center; gap:3px; flex-shrink:0; }
+.ta-sb-lbl { font:700 9.5px var(--sans); color:var(--mut); }

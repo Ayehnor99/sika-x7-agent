@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from pydantic_ai.models.test import TestModel
 
 import sika_x7_agent.fundamentals as fundamentals_mod
-from sika_x7_agent.api.app import UI_HTML_PATH, create_app
+from sika_x7_agent.api.app import create_app
 from sika_x7_agent.config import AppSettings
 from sika_x7_agent.fundamentals import (
     READER_INSTRUCTIONS,
@@ -54,6 +54,7 @@ from sika_x7_agent.judge.agent import CHAT_INSTRUCTIONS, Judge
 from sika_x7_agent.tools.read_tools import ROLE_TOOLS, fundamental_news
 from tests.helpers import make_digest
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 
 def _pub(age_min: int = 5) -> float:
@@ -1327,7 +1328,7 @@ def test_orchestrator_chat_and_api_route_wire_fundamentals():
         assert failed.status_code == 502
         assert "SECRET-PROVIDER-DETAIL" not in failed.text
 
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert "News / fundamentals" in html
     assert "Check fundamental news catalysts" in html
 

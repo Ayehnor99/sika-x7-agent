@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import math
 import random
-import re
 import shutil
 import subprocess
 
@@ -13,7 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
-from sika_x7_agent.api.app import UI_HTML_PATH, create_app
+from sika_x7_agent.api.app import create_app
 from sika_x7_agent.clients.binance_public import PUBLIC_WHITELIST
 from sika_x7_agent.indicators import INTERVAL_MS
 from sika_x7_agent.judge.agent import CHAT_INSTRUCTIONS, Judge
@@ -28,6 +27,7 @@ from sika_x7_agent.perception.smc import (
 from sika_x7_agent.tools.read_tools import ROLE_TOOLS, smc_structure
 from tests.helpers import make_digest
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import chart_math_js, ui_source_text
 
 _H1 = INTERVAL_MS["1h"]
 _BASE = 1_700_000_000_000
@@ -246,9 +246,8 @@ def test_smc_streams_match_frontend_sika_core_js_across_prefixes():
     """Run the UI's own SikaCore JS in Node and require stream parity."""
     bars = _seed21_bars(600)
     lens = [55, 120, 178, 300, 450, 519, 595, 600]
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
-    match = re.search(r'<script id="chart-math">(.*?)</script>', html, re.S)
-    assert match is not None
+    chart_js = chart_math_js()
+    assert "SikaCore" in chart_js
     js_bars = [
         {
             "t": int(b["ts"]),
@@ -261,7 +260,7 @@ def test_smc_streams_match_frontend_sika_core_js_across_prefixes():
         for b in bars
     ]
     script = (
-        match.group(1)
+        chart_js
         + """
 const bars = JSON.parse(process.argv[1]);
 const lens = JSON.parse(process.argv[2]);
@@ -564,6 +563,6 @@ def test_structure_api_route_auth_validation_and_failures():
 
 
 def test_ui_exposes_smc_prompt():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert "SMC / OB-FVG" in html
     assert "order blocks, FVGs, EQH/EQL pools" in html

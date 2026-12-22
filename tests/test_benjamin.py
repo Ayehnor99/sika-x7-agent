@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 from itertools import pairwise
 
 import pytest
 
-from sika_x7_agent.api.app import UI_HTML_PATH
+from tests.ui_source import chart_math_js, html_text, ui_source_text
 
 BASE_T = 1_700_000_000_000
 IV_MS = 900_000
@@ -130,11 +129,8 @@ def _short_at(fx: dict, idx: int, *, tbv: float | None = 40.0, **smc: object) ->
 
 
 def _eval(fx: dict, *, with_pre: bool = True) -> dict:
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
-    match = re.search(r'<script id="chart-math">(.*?)</script>', html, re.S)
-    assert match is not None
     script = (
-        match.group(1)
+        chart_math_js()
         + """
 const fx = JSON.parse(process.argv[1]);
 const pre = fx.with_pre ? {
@@ -347,7 +343,7 @@ def test_eval_benjamin_builds_smc_context_when_pre_is_absent():
 
 
 def test_benjamin_engine_retained_with_empty_reserved_card():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
 
     # The Benjamin display (label, A+/Long/Short rule chips, checks, MTF radar)
     # is removed; only the blank card shell remains for future YouTube embeds.
@@ -378,7 +374,8 @@ def test_benjamin_engine_retained_with_empty_reserved_card():
     assert 'id="benFlagCv"' in html and 'id="benBotImg"' in html
     assert 'id="benBotAnchor"' in html and 'id="benGear"' in html and 'id="benPop"' in html
     assert 'id="benVidPane"' in html and 'id="benMusPane"' in html
-    assert '<script id="ben-media">' in html
+    assert "globalThis.SikaBenCard" in html
+    assert '<script type="module" src="/assets/app.js"></script>' in html
 
     # Pure engine math stays available, including its SMC context inputs.
     assert "locL = inDisc && !atSupply && (atDemand || sweepL)" in html
@@ -390,7 +387,8 @@ def test_benjamin_engine_retained_with_empty_reserved_card():
 
 
 def test_timeframes_and_indicator_controls_moved_into_smc_card():
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = html_text()
+    source = ui_source_text()
     smc_markup = html[html.index('<div class="smc-bar mono" id="smcBar">') : html.index('<div class="ben-bar mono" id="benBar"')]
     for control in ('id="tfbar"', 'id="tfs"', 'id="tType"', 'id="tVol"', 'id="tMacd"', 'id="tRsi"', 'id="bEmaSheet"', 'id="tBoll"', 'id="tVwap"'):
         assert control in smc_markup, control
@@ -402,6 +400,6 @@ def test_timeframes_and_indicator_controls_moved_into_smc_card():
         assert moved not in dock_markup, moved
 
     # SMC card carries the controls, so it opens on load regardless of stored state.
-    assert "S.smc = true;" in html
-    assert "S.benjamin = true;" in html
-    assert "benjamin: true, smc: true" in html
+    assert "S.smc = true;" in source
+    assert "S.benjamin = true;" in source
+    assert "benjamin: true, smc: true" in source

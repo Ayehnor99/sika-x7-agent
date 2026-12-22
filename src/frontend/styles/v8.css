@@ -1,0 +1,41 @@
+/* NEW 11 · one gutter */
+:root{--gutter:16px}
+@media (max-width:680px){:root{--gutter:10px}}
+.topbar,.tfbar,.workspace{padding-left:var(--gutter);padding-right:var(--gutter)}
+.risk-bar,.ben-bar,.smc-bar,.radar-bar{margin-left:var(--gutter);margin-right:var(--gutter)}
+@media (min-width:1100px){
+  .panel-deck{padding:8px var(--gutter) 0;align-items:stretch}
+  .panel-deck>.risk-bar,.panel-deck>.ben-bar,.panel-deck>.smc-bar{margin:0}
+  .radar-bar{margin:8px var(--gutter) 0}
+}
+
+/* NEW 10 · light theme v2 */
+:root[data-theme=light]{--acc:#dc6a00;--acc-soft:rgba(220,106,0,.12);--acc-bd:rgba(220,106,0,.45);--gold:#b45f0a;--gold-soft:rgba(180,95,10,.10);--smc:#5f4fc4;--fg:#283056;--mut:#6f768f;--well:#e6e9f1;--up-w:rgba(4,120,87,.09);--dn-w:rgba(200,32,32,.08);--raised-bg:linear-gradient(145deg,#f8f9fd,#eceff5)}
+:root[data-comfort="1"][data-theme=light]{--raised-bg:linear-gradient(145deg,#faf7f2,#eee9e0)}
+:root[data-theme=light] .ben-bar{background:radial-gradient(120% 140% at 0% 0%,rgba(180,95,10,.06),transparent 55%),var(--raised-bg)}
+:root[data-theme=light] .smc-bar{background:radial-gradient(120% 140% at 0% 0%,rgba(95,79,196,.07),transparent 55%),var(--raised-bg)}
+:root[data-theme=light] .radar-bar{background:linear-gradient(120deg,var(--up-w),transparent 40%),var(--raised-bg)}
+:root[data-theme=light] .risk-bar{background:var(--raised-bg)}
+:root[data-theme=light] .chart-stage{background:linear-gradient(180deg,#eef1f7,var(--well))}
+
+/* NEW 12 · quick, GPU-only motion */
+@keyframes sxIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+@keyframes sxSlide{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes sxPop{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes sxPulse{0%,100%{opacity:.3}50%{opacity:1}}
+.risk-bar.on,.ben-bar.on,.smc-bar.on,.radar-bar.on{animation:sxIn .2s var(--ease) both}
+.drawer.on{animation:sxSlide .22s var(--ease) both}
+.modal-bg.on .sheet,.sika-panel.on{animation:sxPop .2s var(--ease) both}
+
+/* NEW 13 · loading / offline state, cached badge */
+.chart-empty{position:absolute;inset:0;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;pointer-events:none}
+.chart-empty.on{display:flex}
+.chart-empty .sk{display:flex;align-items:flex-end;gap:7px;height:34%;width:min(520px,70%);margin-bottom:10px;opacity:.55}
+.chart-empty .sk i{flex:1;height:var(--h);border-radius:3px;background:linear-gradient(180deg,var(--line-hi),transparent);animation:sxPulse 1.4s ease-in-out infinite;animation-delay:var(--d)}
+.chart-empty[data-state=error] .sk i{animation:none;opacity:.4}
+.ce-t{font:700 16px var(--serif);color:var(--fg-hi)}
+.ce-s{font:500 11.5px var(--sans);color:var(--mut);max-width:340px}
+.chart-empty .btn{pointer-events:auto;margin-top:6px}
+.chart-empty[data-state=loading] .btn{display:none}
+html.is-stale #px{opacity:.55}
+html.is-stale .sym-box::after{content:"CACHED";font:700 8.5px var(--sans);letter-spacing:.08em;color:var(--gold)}

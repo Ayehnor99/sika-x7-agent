@@ -9,6 +9,7 @@ from sika_x7_agent.api.app import create_app
 from sika_x7_agent.market_data import build_chart_brief
 from sika_x7_agent.third_eye import ThirdEyeScanner
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 _NOW_MS = int(time.time() * 1000)
 _STEP = 300_000
@@ -135,11 +136,10 @@ def test_chart_brief_and_compact_context_include_live_price():
 
 
 def test_chat_instruction_mentions_live_price_and_ui_sends_it():
-    from sika_x7_agent.api.app import UI_HTML_PATH
     from sika_x7_agent.judge.agent import CHAT_INSTRUCTIONS, LEAN_CHAT_INSTRUCTIONS
 
     assert "live_price" in CHAT_INSTRUCTIONS
     assert "live_price" in LEAN_CHAT_INSTRUCTIONS
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     assert "live_price: (+meta.last > 0 ? +meta.last : undefined)" in html
     assert "data-rtab=\"third\"" in html

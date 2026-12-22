@@ -18,10 +18,14 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [x] Phase 0 gate: `withAlpha()` canvas helper, backend/frontend error-code parity, JS unit tests
 
 ## Phase 1A — CSS layer consolidation & dead code removal
-- [ ] Pending owner approval after Phase 0
+- [ ] Pending (owner directed Phase 1B directly; CSS was split into source modules in original cascade order, full layer consolidation/dead-code removal still pending)
 
 ## Phase 1B — Module split, self-hosted fonts, strict CSP
-- [ ] Pending (needs owner decision: Vite vs esbuild before adding build tooling)
+- [x] Frontend JS split into ES modules under `src/frontend/js/` (`tokens`, `strings`, `errors`, `chart`, `footprint`, `ta`, `icons`, `chat`, `risk`, `media`, `ui`, plus `app` orchestrator)
+- [x] CSS split into cascade-ordered modules under `src/frontend/styles/` (`index.css` imports `tokens`, `base`, `theme-neu`, `theme-neu2`, `chat`, `shell-*`, `v8`, `risk`, `smc`, `v15`, `dock`, `tf-picker`, `tablet`, `footprint`, `ta`, `indicators`, `third-eye`, `ta-*`, `deck-fit`, `media`)
+- [x] Minimal build step with **esbuild** (owner-approved): `scripts/build_frontend.mjs` -> `src/sika_x7_agent/api/static/built/` (`app.js`, `app.css`, `fonts/*.woff2`), served by FastAPI at `/assets/*`
+- [x] Self-hosted **Inter** (variable 400–800, latin + latin-ext subset WOFF2, tabular figures feature available via `font-variant-numeric`) and **Playfair Display** (700–800, latin + latin-ext subset WOFF2), `font-display: swap`; OFL license files saved in `src/frontend/fonts/`
+- [x] Strict CSP: shell now has one hashed pre-paint `<head>` script (theme/scheme/comfort before first paint); app JS/CSS is external `/assets/*`; CSP `script-src 'self' 'sha256-…'; script-src-attr 'none'`, `font-src 'self'`, `frame-src` YouTube-nocookie/YouTube, `connect-src 'self' wss://fstream.binance.com`
 
 ## Phase 2 — App shell grid, unified right dock, zero empty space
 - [ ] Pending
@@ -74,7 +78,8 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - Liquidation diamonds aggregate per `(bar, priceRow)` in a 7px gutter (when `barW >= 62`) with count/USD in hover/tap HUD.
 - `rollTps()` computes rolling 5s tps; spread shows 2-decimal bps plus tick count.
 - `saveSpeechSettings()` uses `apiJson`; `cvdTotal` declared at module scope; `playMusicIndex()` updates `benMusStatus` to “Now playing”; `.chart-stage::after` z-index lowered to `1`.
-- `withAlpha(color, alpha)` added to `phase0-math` and all 6 raw hex-alpha canvas concatenations replaced.
+- `withAlpha(color, alpha)` added to `tokens.js` and all 6 raw hex-alpha canvas concatenations replaced.
+- Phase 1B moved the testable helpers into ES modules: `tokens.js` (`withAlpha`), `strings.js` (`formatAxisTick`/`fv`/`ERROR_TEXT`), `errors.js` (`mapErrorCode`), `footprint.js` (`fpResolveBarTotals`/`rollTps`).
 
 ---
 
@@ -156,5 +161,41 @@ Running process restarted at 2026-12-22 07:58 local: PID `290205`, `127.0.0.1:80
 - `tests/baselines/capture_phase0_baseline.mjs`
 - `docs/HARDENING_STATUS.md`
 
+## Phase 1B implementation notes & evidence
+
+- HTML shell (`api/static/sika_x7_ui.html`) is now ~600 lines of markup with:
+  - one `<link rel="stylesheet" href="/assets/app.css" />`
+  - one pre-paint inline theme script (hashed in CSP)
+  - one `<script type="module" src="/assets/app.js"></script>` at end of body
+  - zero embedded `<style>`/app `<script>` blocks.
+- CSS bundle matches the original style-block cascade (normalized rule comparison: same rule order/count, 1,760 blocks) — only esbuild formatting/comment differences.
+- JS modules are real strict ES modules (no `globalThis` app namespace dependency except the existing `globalThis.SikaBenCard` media bridge); `app.js` imports `chart/footprint/ta/tokens/strings/errors/chat/risk` and side-effect-imports `media.js` + `ui.js`.
+- Build (no new runtime dependency; Node + esbuild dev dependency in `package.json`):
+```
+ESBUILD_BIN=/path/to/esbuild node scripts/build_frontend.mjs
+[build] app.js 396.9 KB · app.css 188.0 KB · 4 woff2
+```
+  `npm install && npm run build` also works once npm is available; assets are committed at `api/static/built/` so `uv run sika-x7 serve` works without a pre-step.
+- Tests:
+```
+uv run pytest -o addopts='' -q --disable-warnings   -> 313 passed, 276 warnings in 26.04s
+node --test tests-js/*.test.mjs                     -> 8 passed, 0 failed
+node --check src/frontend/js/*.js built/app.js      -> all OK
+uv run ruff check <changed Python/test files>       -> All checks passed!
+```
+- Live HTTP/CSP/font/browser smoke (after server restart, `http://127.0.0.1:8060`):
+  - `/assets/app.js` 200 (406 KB), `/assets/app.css` 200 (192 KB), 4 font WOFF2 200
+  - `index.html` has exactly one inline script; CSP contains its `'sha256-…'`, `script-src-attr 'none'`, `font-src 'self'`, explicit `frame-src` + `connect-src`
+  - CDP run: `document.fonts.status === "loaded"`, Inter/Playfair checks `true`, only local `/assets/fonts/*.woff2` resources requested, `window.__cspViolations === []`, console/problem list empty, app canvas/price/ben card/chat live, footprint toggle works.
+  - Post-change baseline capture (`SIKA_BASELINE_OUT=/tmp/opencode/phase1b_after`): 9 viewports × dark/light, `problemCount: 0`, no horizontal overflow. Screenshots differ only by self-hosted font metrics and live market/tape values (old 0.0 captures predate Phase 0.4 calendar labels and live tape rows); no clipping/overlap regressions.
+
+## Files touched in Phase 1B
+- `package.json`, `scripts/build_frontend.mjs`, `src/frontend/` (js, styles, fonts, README)
+- `src/sika_x7_agent/api/app.py` (StaticFiles `/assets`, CSP `script-src-attr 'none'`, asset paths exempt from API rate limit)
+- `src/sika_x7_agent/api/static/sika_x7_ui.html` (external CSS/module JS + pre-paint theme script)
+- `src/sika_x7_agent/api/static/built/` (built app.js/app.css/fonts)
+- tests updated for modular source + new `tests/ui_source.py`, `tests/test_phase1b_assets.py`, `tests-js/modules.test.mjs`
+- `docs/HARDENING_STATUS.md`, `.gitignore`
+
 ## Next gate
-**STOP for owner approval before Phase 1A.** Phase 1B also needs the owner's bundler choice (Vite vs esbuild) before any build tooling is added.
+**STOP for owner approval before Phase 2.** Phase 1A layer consolidation/dead-code removal remains available if you want it before Phase 2.

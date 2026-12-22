@@ -14,6 +14,7 @@ from sika_x7_agent.market_data import MarketData
 from sika_x7_agent.ui_state import build_radar_state
 from tests.helpers import NOW_MS
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import BUILT_DIR, STYLES_DIR, js_text, ui_source_text
 
 
 class FakeRequestClient:
@@ -75,7 +76,10 @@ def test_static_shell_and_hard_rules():
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
         assert r.headers.get("cache-control") == "no-store"
-        html = r.text
+        assert '<script type="module" src="/assets/app.js"></script>' in r.text
+        assert '<link rel="stylesheet" href="/assets/app.css" />' in r.text
+        # Phase 1B: scripts/styles live in source modules + built assets.
+        html = ui_source_text()
         assert "sessionStorage" in html
         assert "/terminal/state" in html and "/market/snapshot" in html
         assert "data-judge" in html
@@ -306,19 +310,23 @@ def test_terminal_observe_judge_close_and_legacy_endpoints():
 
 def test_ui_file_exists():
     assert UI_HTML_PATH.is_file()
-    assert UI_HTML_PATH.stat().st_size > 50_000
+    assert UI_HTML_PATH.stat().st_size > 20_000
+    # Phase 1B built bundle + self-hosted fonts must be present and served.
+    app_js = BUILT_DIR / "app.js"
+    app_css = BUILT_DIR / "app.css"
+    assert app_js.is_file() and app_js.stat().st_size > 100_000
+    assert app_css.is_file() and app_css.stat().st_size > 50_000
+    fonts = sorted(p.name for p in (BUILT_DIR / "fonts").glob("*.woff2"))
+    assert fonts == ["inter-latin-ext.woff2", "inter-latin.woff2", "playfair-latin-ext.woff2", "playfair-latin.woff2"]
 
 
 def test_desktop_deck_fit_layout_rules():
     """Laptop deck structure: 3-column deck with the always-visible media card; cards never clip."""
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
-    start = html.index('<style id="sx7-deck-fit">')
-    block = html[start : html.index("</style>", start)]
+    block = (STYLES_DIR / "deck-fit.css").read_text(encoding="utf-8")
+    ben_css = (STYLES_DIR / "media.css").read_text(encoding="utf-8")
     # Empty-shell collapse rule remains as a fallback.
     assert ".panel-deck > .ben-bar:empty" in block
     # The shared btc_lord media card (#benBar) is always visible in the deck.
-    ben_start = html.index('<style id="sx7-ben-media">')
-    ben_css = html[ben_start : html.index("</style>", ben_start)]
     assert ".panel-deck > .ben-bar { display: flex !important;" in ben_css
     assert '.ben-bar[data-media-mode="videos"] .ben-pane-videos' in ben_css
     assert '.ben-bar[data-media-mode="music"] .ben-pane-music' in ben_css
@@ -330,4 +338,4 @@ def test_desktop_deck_fit_layout_rules():
     # Laptop-narrow compaction and dock-open fallback are present.
     assert "max-width: 1279px" in block and "max-width: 1799px" in block
     # PULSE dock hint explains auto-hide while chat docks.
-    assert "function syncPulseDockHint" in html
+    assert "function syncPulseDockHint" in js_text()

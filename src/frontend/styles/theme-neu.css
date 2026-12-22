@@ -1,0 +1,128 @@
+/* ============================================================
+   MOON-TRACKER NEUMORPHIC LAYER  (overrides the tokens above, so the
+   canvas — which reads these via getComputedStyle — re-colours too)
+   Rule: ONE surface colour + a dark and a light shadow = depth.
+   raised = button / card   |   inset = well / pressed / ON indicator
+   ============================================================ */
+:root{--serif:"Playfair Display",Georgia,"Times New Roman",serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root,:root[data-theme=dark]{
+  /* deep charcoal-black: one near-black surface, an even darker well for the chart */
+  --bg:#17191e;--bg1:#17191e;--bg2:#111317;--bg3:#1f2228;--btn-bg:#17191e;--well:#0f1114;
+  --fg:#d6d9e0;--fg-hi:#f4f5f8;--brand-fg:#f4f5f8;--mut:#7c8190;
+  --grid:rgba(255,255,255,.04);--line:rgba(255,255,255,.06);--line-hi:rgba(255,255,255,.12);
+  --acc:#ee4b14;--acc-soft:rgba(238,75,20,.15);--acc-bd:rgba(238,75,20,.5);
+  --smc:#a99cf0;--smc-soft:rgba(169,156,240,.14);--smc-bd:rgba(169,156,240,.5);
+  --hud:rgba(15,17,20,.92);--tag:#1f2228;--tag-fg:#f4f5f8;
+  /* black shadow bottom-right, a faint cool-grey highlight top-left (needs more lift on near-black) */
+  --sh-d:rgba(0,0,0,.82);--sh-l:rgba(52,58,70,.46);--glow:rgba(238,75,20,.5);
+  --sh:12px 16px 40px rgba(0,0,0,.75);
+}
+:root[data-theme=light]{
+  --bg:#eff1f6;--bg1:#eff1f6;--bg2:#e6e9f0;--bg3:#f7f8fb;--btn-bg:#eff1f6;--well:#e9ecf3;
+  --fg:#2b3566;--fg-hi:#1e2a5a;--brand-fg:#1e2a5a;--mut:#7a8099;
+  --grid:rgba(122,128,153,.16);--line:rgba(122,128,153,.2);--line-hi:rgba(122,128,153,.35);
+  --acc:#f77f00;--acc-soft:rgba(247,127,0,.13);--acc-bd:rgba(247,127,0,.5);
+  --smc:#6d5bd0;--smc-soft:rgba(109,91,208,.11);--smc-bd:rgba(109,91,208,.45);
+  --hud:rgba(239,241,246,.92);--tag:#1e2a5a;--tag-fg:#fff;
+  --sh-d:rgba(167,177,201,.6);--sh-l:rgba(255,255,255,.95);--glow:rgba(247,127,0,.45);
+  --sh:12px 16px 40px rgba(150,160,190,.4);
+}
+:root{
+  --raise:7px 7px 16px var(--sh-d),-7px -7px 16px var(--sh-l);
+  --raise-sm:4px 4px 9px var(--sh-d),-4px -4px 9px var(--sh-l);
+  --inset:inset 7px 7px 14px var(--sh-d),inset -6px -6px 12px var(--sh-l);
+  --inset-sm:inset 3px 3px 6px var(--sh-d),inset -3px -3px 6px var(--sh-l);
+}
+
+/* ---------- base + fonts ---------- */
+html,body,.app{background:var(--bg);font-family:var(--sans)}
+.mono{font-family:var(--sans)!important;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+.topbar,.tfbar,.dock{background:var(--bg);border:0;position:relative;z-index:3}
+
+/* ---------- header (like "Moon Tracker") ---------- */
+.topbar{padding:14px 18px 8px;gap:14px}
+.brand>span:first-of-type{font:700 25px var(--serif);letter-spacing:-.3px;color:var(--fg-hi)}
+.ver-pill{font:600 9.5px var(--sans);border:0;border-radius:9px;padding:4px 9px;background:var(--bg);color:var(--up);box-shadow:var(--inset-sm)}
+.sym-box{background:var(--bg);border:0;border-radius:15px;padding:8px 15px;box-shadow:var(--inset-sm)}
+.sym-box:focus-within{box-shadow:var(--inset-sm),0 0 0 1.5px var(--acc-bd)}
+#sym{font:600 13.5px var(--sans);letter-spacing:.4px}
+#px{font-size:22px;font-weight:500;letter-spacing:1.3px}
+#pc{font-size:12.5px}
+.stats-inline{padding:9px 18px;border-radius:16px;box-shadow:var(--inset-sm);gap:16px}
+.stats-inline b{font-weight:600}
+
+/* ---------- every button = raised neumorphic key ---------- */
+.btn,.dock button,#tType,.mini-btn,.r-tab,.smc-lbtn,.chip,.fl-ctrl button,.drawer-tabs button{
+  background:var(--bg);border:0;box-shadow:var(--raise-sm);border-radius:13px;color:var(--mut);
+  font-family:var(--sans);transition:box-shadow .18s,color .18s,transform .12s}
+.btn{padding:8px 15px}
+.mini-btn,.smc-lbtn,.r-tab{border-radius:10px;box-shadow:3px 3px 7px var(--sh-d),-3px -3px 7px var(--sh-l)}
+.btn:hover,.dock button:hover,#tType:hover,.mini-btn:hover,.r-tab:hover,.chip:hover{color:var(--fg-hi);background:var(--bg)}
+.btn:active,.dock button:active,.mini-btn:active{box-shadow:var(--inset-sm);transform:scale(.97)}
+#bSetup,#bCloseDrawer{width:42px;height:42px;padding:0;border-radius:50%;justify-content:center;font-size:16px}
+
+/* ---------- INDICATORS: ON = pressed-in well + glowing LED + coloured text ---------- */
+.dock{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0));gap:10px;box-shadow:0 -10px 22px -12px var(--sh-d)}
+.dock button{padding:9px 15px;border-radius:14px;font-weight:600}
+.dock button.on,.r-tab.on,.smc-lbtn.on,.drawer-tabs button.on,.fl-ctrl button.on,.btn.acc-on,.btn.smc-on,.btn.gold-on,.btn.up-on{
+  box-shadow:var(--inset-sm);color:var(--acc);background:var(--bg)}
+.dock button.on::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px 1px currentColor,0 0 14px var(--glow)}
+.dock button.on{color:var(--acc)}
+.dock button.ema-btn{color:var(--ema)}.dock button.smc-btn{color:var(--smc)}
+.dock button.smc-btn.on{color:var(--smc)}
+.btn.smc-on{color:var(--smc)}.btn.gold-on{color:var(--gold)}.btn.up-on{color:var(--up)}
+.sep{background:var(--line);width:2px;border-radius:2px}
+
+/* ---------- timeframe row = the "Yesterday / Today / Tomorrow" tabs ---------- */
+.tfbar{padding:4px 18px 8px;gap:6px;align-items:baseline}
+#tfs{align-items:baseline}
+.tfbar button:not(#tType){background:none;border:0;box-shadow:none;color:var(--mut);font:500 13.5px var(--sans);padding:6px 9px;border-radius:8px;letter-spacing:.3px;transition:color .25s,font-size .25s}
+.tfbar button:not(#tType):hover{color:var(--fg-hi);background:none}
+.tfbar button.on:not(#tType){font:700 21px var(--serif);color:var(--fg-hi);letter-spacing:-.2px;background:none;border:0}
+#tType{padding:7px 14px;font-size:12px}
+
+/* ---------- info panels = raised cards ---------- */
+.risk-bar,.ben-bar,.smc-bar,.radar-bar{width:auto;margin:6px 14px 2px;padding:10px 16px;border:0;border-radius:22px;box-shadow:var(--raise);background:var(--bg)}
+.ben-bar{background:linear-gradient(120deg,var(--gold-soft),transparent 55%),var(--bg)}
+.smc-bar{background:linear-gradient(120deg,var(--smc-soft),transparent 55%),var(--bg)}
+.radar-bar{background:linear-gradient(120deg,rgba(16,185,129,.09),transparent 45%,rgba(238,75,20,.06)),var(--bg)}
+.smc-tag,.smc-pill,.regime-pill,.r-bench,.rc-badge,.r-cnt,.r-warn,.r-err{
+  border-color:transparent!important;border-radius:9px;box-shadow:var(--inset-sm);font-family:var(--sans)}
+.smc-pill{background-color:var(--bg)}
+.smc-pill.bull,.smc-pill.bear,.smc-pill.gold{background-color:var(--bg2)}
+.smc-detail,.r-table-wrap{background:var(--well);border:0;border-radius:16px;box-shadow:var(--inset-sm)}
+.r-table th{background:transparent;border-color:var(--line)}
+.r-card{background:var(--bg);border:0;border-radius:18px;box-shadow:var(--raise-sm)}
+.r-card.sig-l{border-left:3px solid var(--up)}.r-card.sig-s{border-left:3px solid var(--dn)}
+.rc-acts{border-color:var(--line)}
+
+/* ---------- chart = recessed well, soft inner shadow painted ABOVE canvas ---------- */
+.workspace{padding:8px 14px 8px;gap:14px}
+.chart-stage{background:var(--well);border-radius:24px;overflow:hidden}
+.chart-stage::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--inset);pointer-events:none;z-index:1}
+#lg span{background:var(--hud);border:0;border-radius:9px;padding:2px 8px;box-shadow:var(--inset-sm)}
+.fl-ctrl{left:14px;bottom:30px;z-index:6}
+.fl-ctrl button{width:30px;height:30px;border-radius:50%}
+.drawer{background:var(--bg);border:0;border-radius:24px;box-shadow:var(--raise)}
+.drawer-hd,.drawer-tabs{border-color:transparent}
+.drawer-search,.txt-in{background:var(--well);border:0;border-radius:13px;box-shadow:var(--inset-sm);font-family:var(--sans)}
+.txt-in:focus,.drawer-search:focus{background:var(--well);box-shadow:var(--inset-sm),0 0 0 1.5px var(--acc-bd)}
+.mv-row{border-radius:13px}.mv-row:hover{background:var(--well);box-shadow:var(--inset-sm)}.mv-row.active{background:var(--well);box-shadow:var(--inset-sm)}
+
+/* ---------- sheets, toasts ---------- */
+.sheet{background:var(--bg);border:0;border-radius:30px 30px 0 0;box-shadow:var(--raise)}
+@media (min-width:640px){.sheet{border-radius:30px}}
+.sheet-hd{border-color:transparent}.sheet-hd strong{font:700 21px var(--serif)}
+.sec-lbl{text-transform:none;font-size:12px;letter-spacing:.2px}
+.pri-btn{background:var(--acc);color:#fff;border-radius:14px;box-shadow:5px 5px 12px var(--sh-d),-4px -4px 10px var(--sh-l),0 0 16px var(--glow)}
+.chip{padding:7px 12px}.chip.off{box-shadow:var(--inset-sm)}
+#toast{background:var(--bg);color:var(--fg-hi);border-radius:16px;box-shadow:var(--raise)}
+#snpToast{background:var(--bg);border:0;border-radius:22px;box-shadow:var(--raise)}
+#snpToast.long{box-shadow:var(--raise),0 0 0 1.5px var(--up),0 8px 30px rgba(16,185,129,.28)}
+#snpToast.short{box-shadow:var(--raise),0 0 0 1.5px var(--dn),0 8px 30px rgba(239,68,68,.28)}
+
+@media (max-width:680px){
+  .topbar{padding:10px 12px 6px}.workspace{padding:6px 8px;gap:8px}.chart-stage{border-radius:18px}
+  .risk-bar,.ben-bar,.smc-bar,.radar-bar{margin:5px 8px 0;border-radius:18px;padding:9px 12px}
+  .brand>span:first-of-type{font-size:21px}.dock{padding:9px 10px calc(9px + env(safe-area-inset-bottom,0));gap:8px}
+}

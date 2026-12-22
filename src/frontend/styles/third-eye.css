@@ -1,0 +1,9 @@
+.ri-third-jump { padding: 3px 8px; font-size: 10px; font-weight: 800; border-radius: 8px; }
+.ri-third-dir { display:inline-block; padding: 2px 7px; border-radius: 7px; font: 800 9px var(--sans); letter-spacing: .04em; }
+.ri-third-dir.up { color: var(--up); background: var(--up-w); }
+.ri-third-dir.dn { color: var(--dn); background: var(--dn-w); }
+@media (max-width: 680px) {
+  .risk-tabs { overflow-x: auto; justify-content: flex-start; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .risk-tabs::-webkit-scrollbar { display: none; }
+  .risk-tab { flex: 0 0 auto; white-space: nowrap; }
+}

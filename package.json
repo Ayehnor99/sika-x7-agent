@@ -1,0 +1,14 @@
+{
+  "name": "sika-x7-frontend",
+  "private": true,
+  "version": "1.5.0",
+  "type": "module",
+  "description": "sika_x7 frontend source modules + esbuild bundle step",
+  "scripts": {
+    "build": "node scripts/build_frontend.mjs",
+    "test:unit": "node --test tests-js/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1"
+  }
+}

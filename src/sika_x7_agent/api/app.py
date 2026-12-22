@@ -30,6 +30,7 @@ from pydantic_ai import UserError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
 
 from ..autonomy.ladder import PromotionMetrics
 from ..contracts import Strict
@@ -51,6 +52,7 @@ from ..voice import VoiceError
 log = logging.getLogger(__name__)
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "static" / "sika_x7_ui.html"
+BUILT_ASSETS_DIR = UI_HTML_PATH.parent / "built"
 AVATAR_PATH = UI_HTML_PATH.parent / "avatar.png"
 BTC_LORD_ART_PATH = UI_HTML_PATH.parent / "btc_lord.png"
 SYMBOL_PATTERN = r"^[A-Z0-9]{2,20}USDT$"
@@ -428,7 +430,7 @@ def create_app(
         "frame-ancestors 'none'; form-action 'self'; "
         "img-src 'self' data: https://i.ytimg.com https://img.youtube.com; font-src 'self'; "
         "style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' " + " ".join(script_hashes) + "; "
+        "script-src 'self' " + " ".join(script_hashes) + "; script-src-attr 'none'; "
         "connect-src 'self' wss://fstream.binance.com; "
         "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
         "media-src 'self' blob: data:; worker-src 'none'"
@@ -545,13 +547,11 @@ def create_app(
     @app.middleware("http")
     async def security_and_rate_limit(request: Request, call_next):  # type: ignore[no-untyped-def]
         path = request.url.path
-        # Do not let static shell/health traffic exhaust control-plane capacity.
-        if path not in (
+        # Do not let static shell/asset/health traffic exhaust control-plane capacity.
+        if not path.startswith("/assets/") and path not in (
             "/",
             "/health",
             "/favicon.ico",
-            "/assets/avatar.png",
-            "/assets/btc_lord.png",
         ):
             scope_name = "default"
             if path.startswith("/api/chat"):
@@ -646,6 +646,13 @@ def create_app(
             media_type="image/png",
             headers={"Cache-Control": "public, max-age=86400"},
         )
+
+    # Built frontend bundle (Phase 1B): /assets/app.js, /assets/app.css, /assets/fonts/*
+    app.mount(
+        "/assets",
+        StaticFiles(directory=str(BUILT_ASSETS_DIR), check_dir=False),
+        name="built-assets",
+    )
 
     @app.get("/health")
     def health() -> dict[str, str]:

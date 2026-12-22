@@ -1,0 +1,97 @@
+/* ========== TA ADD-ON (Default-Hidden, Native sika_x7 Themes + Mobile Ribbon) ========== */
+:root[data-theme=dark]  { --ta: #5b9bff; }
+:root[data-theme=light] { --ta: #2563eb; }
+
+.center-card.ta-mode { --ca: var(--ta); background: radial-gradient(120% 140% at 0% 0%, rgba(91,155,255,.10), transparent 55%), var(--raised-bg); }
+.center-seg button[data-ctab="ta"].on { color: var(--ta); }
+.ind-btn.ta-accent { color: var(--ta); }
+.ind-btn.ta-accent.on { color: var(--ta); box-shadow: var(--inset-sm); background: var(--bg); }
+.bk-count-badge { font: 800 9px var(--sans); padding: 1px 5px; border-radius: 99px; background: var(--acc-soft); color: var(--acc); margin-left: 2px; }
+
+/* HIDDEN BY DEFAULT — only shown when TA tab is active (html.ta-open) */
+.ta-rail {
+  display: none; width: 48px; flex-shrink: 0; background: var(--raised-bg);
+  border-radius: 20px; box-shadow: var(--raise); flex-direction: column;
+  align-items: center; padding: 7px 0; gap: 2px; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: none; z-index: 14;
+}
+.ta-rail::-webkit-scrollbar { display: none; }
+html.ta-open .ta-rail { display: flex; }
+
+.ta-btn {
+  position: relative; width: 36px; height: 32px; border-radius: 10px;
+  border: 0; background: transparent; color: var(--mut); flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background .12s, color .12s, box-shadow .12s;
+}
+.ta-btn:hover { background: var(--well); color: var(--fg-hi); }
+.ta-btn.active { background: var(--well); color: var(--ta); box-shadow: var(--inset-sm); }
+.ta-btn.toggle-on { color: var(--fp-cyan); background: var(--well); box-shadow: var(--inset-sm); }
+.ta-btn.toggle-strong { color: var(--gold); background: var(--well); box-shadow: var(--inset-sm); }
+.ta-btn.toggle-warn { color: var(--dn); background: var(--well); box-shadow: var(--inset-sm); }
+.ta-btn svg { width: 19px; height: 19px; pointer-events: none; }
+.ta-caret { position: absolute; right: 2px; bottom: 2px; width: 9px; height: 9px; opacity: 0; transition: opacity .12s; }
+.ta-btn:hover .ta-caret, .ta-btn.menu-open .ta-caret { opacity: .9; }
+.ta-caret::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: 0; height: 0; border-left: 4px solid transparent; border-bottom: 4px solid var(--fg); }
+.ta-div { width: 24px; height: 1px; background: var(--line-hi); margin: 4px 0; flex-shrink: 0; }
+
+/* Flyout Submenu (desktop beside rail / mobile bottom sheet) */
+.ta-flyout { position: fixed; background: var(--hud); border: 1px solid var(--line-hi); border-radius: 14px; padding: 6px; min-width: 224px; box-shadow: var(--sh); backdrop-filter: blur(10px); z-index: 90; display: none; }
+.ta-flyout.open { display: block; }
+.ta-fly-hdr { font: 700 9.5px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--mut); padding: 4px 10px 6px; }
+.ta-fly-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font: 500 12px var(--sans); color: var(--fg); cursor: pointer; }
+.ta-fly-item:hover { background: var(--bg3); color: var(--fg-hi); }
+.ta-fly-item.selected { background: rgba(91,155,255,.18); color: var(--ta); font-weight: 600; }
+.ta-fly-item.danger:hover { background: rgba(232,88,95,.18); color: var(--dn); }
+.ta-fly-sym { width: 18px; text-align: center; font-size: 13px; flex-shrink: 0; }
+.ta-fly-key { margin-left: auto; font: 600 10px ui-monospace, Menlo, monospace; color: var(--mut); }
+.ta-emoji-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 4px; }
+.ta-emoji-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 5px; border-radius: 9px; cursor: pointer; font: 600 9.5px var(--sans); color: var(--mut); background: var(--well); }
+.ta-emoji-cell span:first-child { font-size: 16px; }
+.ta-emoji-cell.selected { outline: 1.5px solid var(--ta); color: var(--fg-hi); }
+
+/* Floating Hint + Style Bar + Inline Text */
+.ta-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: none; font: 600 10.5px var(--sans); color: var(--fg-hi); background: var(--hud); border: 1px solid var(--line-hi); padding: 4px 11px; border-radius: 999px; pointer-events: none; z-index: 12; white-space: nowrap; max-width: 84%; overflow: hidden; text-overflow: ellipsis; }
+.ta-hint.show { display: block; }
+.ta-stylebar { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); background: var(--hud); border: 1px solid var(--line-hi); border-radius: 12px; padding: 4px 8px; display: none; align-items: center; gap: 6px; box-shadow: var(--sh); backdrop-filter: blur(10px); z-index: 18; flex-wrap: nowrap; max-width: calc(100% - 88px); overflow-x: auto; scrollbar-width: none; }
+.ta-stylebar.show { display: flex; }
+.ta-swatch { width: 15px; height: 15px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex-shrink: 0; }
+.ta-swatch.active { border-color: var(--fg-hi); transform: scale(1.1); }
+.ta-sb-sep { width: 1px; height: 16px; background: var(--line-hi); flex-shrink: 0; }
+.ta-sb-btn { background: transparent; border: 1px solid transparent; color: var(--fg); border-radius: 6px; padding: 3px 6px; font: 600 10.5px var(--sans); cursor: pointer; flex-shrink: 0; }
+.ta-sb-btn:hover { background: var(--bg3); color: var(--fg-hi); }
+.ta-sb-btn.active { background: rgba(91,155,255,.18); color: var(--ta); border-color: var(--ta); }
+.ta-sb-btn.danger:hover { background: rgba(232,88,95,.2); color: var(--dn); }
+#taInlineInput { position: absolute; display: none; background: var(--hud); border: 1.5px solid var(--ta); border-radius: 8px; color: var(--fg-hi); padding: 5px 9px; font: 600 12px var(--sans); min-width: 170px; outline: none; z-index: 50; box-shadow: var(--sh); user-select: text; }
+
+/* Booking Code Modal */
+.bk-tabs { display: flex; gap: 5px; background: var(--well); border-radius: 12px; padding: 3px; box-shadow: var(--inset-sm); }
+.bk-tabs button { flex: 1; border: 0; background: transparent; color: var(--mut); padding: 7px 6px; border-radius: 9px; font: 700 11.5px var(--sans); cursor: pointer; }
+.bk-tabs button.on { background: var(--raised-bg); color: var(--fg-hi); box-shadow: var(--raise-xs); }
+.bk-card { background: var(--well); border-radius: 16px; box-shadow: var(--inset-sm); padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+.bk-code-big { font: 800 25px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .12em; color: var(--gold); text-align: center; padding: 6px 2px; user-select: all; }
+.bk-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.bk-btn-row .btn { flex: 1; justify-content: center; }
+.bk-meta { display: flex; flex-wrap: wrap; gap: 6px; font: 600 10.5px var(--sans); color: var(--mut); }
+.bk-recent-item { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 11px; background: var(--well); box-shadow: var(--inset-sm); cursor: pointer; }
+.bk-code-tag { font: 800 11px ui-monospace, Menlo, monospace; color: var(--gold); }
+
+/* Mobile & Android: TA rail flips to a sleek horizontal bottom ribbon! */
+@media (max-width: 680px) {
+  html.ta-open .workspace { flex-direction: column; gap: 6px; }
+  html.ta-open .chart-stage { order: 1; }
+  html.ta-open .ta-rail {
+    order: 2; width: 100%; height: 44px; flex-direction: row;
+    padding: 0 8px; gap: 4px; border-radius: 15px;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  }
+  .ta-btn { width: 36px; height: 34px; }
+  .ta-div { width: 1px; height: 22px; margin: 0 3px; }
+  .ta-caret { opacity: .6; }
+  .ta-flyout {
+    left: 10px !important; right: 10px !important; top: auto !important;
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    min-width: 0; max-height: 46dvh; overflow-y: auto; border-radius: 18px;
+  }
+  .ta-stylebar { top: 32px; max-width: calc(100% - 14px); }
+}

@@ -12,6 +12,7 @@ from sika_x7_agent.judge.agent import CHAT_INSTRUCTIONS, LEAN_CHAT_INSTRUCTIONS
 from sika_x7_agent.tools.read_tools import ROLE_TOOLS
 from sika_x7_agent.tools.read_tools import find_videos as read_find_videos
 from tests.test_api import API_KEY, auth_headers, build_service
+from tests.ui_source import ui_source_text
 
 NOW = time.time()
 
@@ -501,9 +502,8 @@ def test_btc_lord_art_route_serves_png_when_present(monkeypatch, tmp_path):
 # Shared #benBar media card UI (markup + controller + chat bridge)
 # ---------------------------------------------------------------------------
 def test_ui_media_card_markup_controller_and_chat_bridge():
-    from sika_x7_agent.api.app import UI_HTML_PATH
 
-    html = UI_HTML_PATH.read_text(encoding="utf-8")
+    html = ui_source_text()
     # One shared card: Flag + Videos + Music tabs inside #benBar.
     assert html.count('id="benBar"') == 1
     for token in (
