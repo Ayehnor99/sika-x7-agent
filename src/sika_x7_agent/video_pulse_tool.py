@@ -604,20 +604,26 @@ def refresh_desk_feed(per_channel: int = 6, include_discover: bool = True) -> di
 
 def get_pulse_feed(limit: int = 12, mode: str = "all") -> dict[str, Any]:
     limit = max(1, min(int(limit or 12), 30))
-    where = ""
     if mode == "live":
-        where = "WHERE is_live = 1"
+        sql = (
+            "SELECT video_id, channel_title, title, thumb, published_at, ts_epoch, "
+            "duration_str, views, is_live, tag, score FROM yt_videos WHERE is_live = 1 "
+            "ORDER BY is_live DESC, score DESC, ts_epoch DESC LIMIT ?"
+        )
     elif mode == "brief":
-        where = "WHERE tag = 'BRIEF'"
+        sql = (
+            "SELECT video_id, channel_title, title, thumb, published_at, ts_epoch, "
+            "duration_str, views, is_live, tag, score FROM yt_videos WHERE tag = 'BRIEF' "
+            "ORDER BY is_live DESC, score DESC, ts_epoch DESC LIMIT ?"
+        )
+    else:
+        sql = (
+            "SELECT video_id, channel_title, title, thumb, published_at, ts_epoch, "
+            "duration_str, views, is_live, tag, score FROM yt_videos "
+            "ORDER BY is_live DESC, score DESC, ts_epoch DESC LIMIT ?"
+        )
     with _DB_LOCK:
-        rows = _CONN.execute(  # nosec B608 - where is a fixed internal clause, limit is bound
-            f"""SELECT video_id, channel_title, title, thumb, published_at, ts_epoch,
-                       duration_str, views, is_live, tag, score
-                FROM yt_videos {where}
-                ORDER BY is_live DESC, score DESC, ts_epoch DESC
-                LIMIT ?""",
-            (limit,),
-        ).fetchall()
+        rows = _CONN.execute(sql, (limit,)).fetchall()
 
     vids: list[dict] = []
     for vid, ch, title, thumb, _pub_at, ts_e, dur, views, is_live, tag, _score in rows:
