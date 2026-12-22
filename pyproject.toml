@@ -16,6 +16,7 @@ dependencies = [
   "defusedxml>=0.7",
   "python-multipart>=0.0.9",
   "imageio-ffmpeg>=0.8.2",
+  "cryptography>=48.0.0",
 ]
 
 [project.scripts]

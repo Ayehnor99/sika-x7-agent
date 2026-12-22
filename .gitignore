@@ -18,6 +18,8 @@ secrets/
 *.key
 
 # Runtime / operational state
+data/pqc/
+*.pqc.json
 .run/
 *.log
 data/

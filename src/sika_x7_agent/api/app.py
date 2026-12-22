@@ -46,6 +46,8 @@ from ..judge.agent import ModelSwitchBody
 from ..market_data import VALID_INTERVALS, MarketData
 from ..orchestrator import AgentService
 from ..risk_intel import normalize_symbol as normalize_risk_symbol
+from ..security.pqc_service import PqcService
+from ..security.routes import register_security_routes
 from ..ta_booking_plugin import TABookingStore, register_ta_routes
 from ..voice import VoiceError
 
@@ -355,6 +357,7 @@ def create_app(
     market_data: MarketData | None = None,
     admin_api_key: str | None = None,
     trade_control_key: str | None = None,
+    pqc_service: PqcService | None = None,
 ) -> FastAPI:
     if api_key is None:
         api_key = service.settings.generated_api_key()[0]
@@ -529,6 +532,7 @@ def create_app(
             raise HTTPException(status_code=401, detail="bad trade key")
 
     register_ta_routes(app, ta_store, auth)
+    register_security_routes(app, auth, pqc_service)
 
     @app.on_event("shutdown")
     def _ta_store_shutdown() -> None:

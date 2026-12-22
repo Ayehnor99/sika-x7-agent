@@ -8,6 +8,7 @@ import { mdToHtml, chatTime } from './chat.js';
 import { riNum, riSigned, riUsd, riBp, riFlow, riRowSnapshot, riWhyCardMd, riDispUsd, riMaskUsdText, riParsePositions, riTrickClass, setRiskHideUsd } from './risk.js';
 import './media.js';
 import './ui.js';
+import './security.js';
 
 
 (() => {
@@ -1578,8 +1579,22 @@ function riSaveXrayForm() {
   const pos = $('#rxPos'), eq = $('#rxEq'), dd = $('#rxDd');
   if (!pos) return;
   RI.form = { pos: pos.value, eq: eq ? eq.value : '', dd: dd ? dd.value : '' };
-  try { localStorage.setItem('sikax7_risk_xray_form', JSON.stringify(RI.form)); } catch {}
+  try {
+    // PQC vault: never recreate plaintext localStorage while a sealed envelope is active.
+    if (localStorage.getItem('sikax7_xray_pqc_v1') && !localStorage.getItem('sikax7_risk_xray_form')) return;
+    localStorage.setItem('sikax7_risk_xray_form', JSON.stringify(RI.form));
+  } catch {}
 }
+window.addEventListener('sikax7-xray-vault-unlocked', e => {
+  try {
+    const form = (e && e.detail && typeof e.detail.plaintext === 'string') ? JSON.parse(e.detail.plaintext) : {};
+    RI.form = { pos: form.pos || '', eq: form.eq || '', dd: form.dd || '' };
+    const pos = $('#rxPos'); if (pos) pos.value = RI.form.pos;
+    const eq = $('#rxEq'); if (eq) eq.value = RI.form.eq;
+    const dd = $('#rxDd'); if (dd) dd.value = RI.form.dd;
+    if (S.risk && RI.tab === 'xray') riXrayShellSync();
+  } catch {}
+});
 function riXrayShellHtml() {
   const pos = RI.form.pos || '', eq = RI.form.eq || '', dd = RI.form.dd || '';
   return `<div class="risk-body-in">

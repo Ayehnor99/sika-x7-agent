@@ -10313,4 +10313,115 @@ html.ta-open .ta-rail {
   }
 }
 
+/* src/frontend/styles/security.css */
+.ben-pqc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
+  background: color-mix(in srgb, var(--well) 72%, transparent);
+  color: var(--fg-hi);
+  font: 700 11px/1 var(--sans);
+  letter-spacing: .04em;
+  cursor: pointer;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+.ben-pqc-pill:hover {
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+.ben-pqc-pill[data-state=pq] {
+  color: var(--up-text, var(--up));
+  border-color: color-mix(in srgb, var(--up) 55%, transparent);
+}
+.ben-pqc-pill[data-state=app] {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+}
+.ben-pqc-pill[data-state=off] {
+  color: var(--dn-text, var(--dn));
+  border-color: color-mix(in srgb, var(--dn) 50%, transparent);
+}
+.ben-pqc-sheet {
+  position: fixed;
+  z-index: var(--z-popover, 40);
+  width: min(330px, calc(100vw - 16px));
+  background: var(--overlay-bg, var(--hud));
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--float, var(--sh));
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font: 500 12px/1.45 var(--sans);
+}
+.ben-pqc-sheet[hidden] {
+  display: none;
+}
+.bpq-hd {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.bpq-hd strong {
+  font: 700 13px var(--sans);
+  color: var(--fg-hi);
+}
+.bpq-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bpq-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--well);
+  border: 1px solid var(--line);
+}
+.bpq-row span {
+  color: var(--mut);
+  font-size: 11px;
+}
+.bpq-row b {
+  color: var(--fg-hi);
+  font-size: 11px;
+  text-align: right;
+  word-break: break-all;
+}
+.bpq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bpq-actions .ben-btn {
+  flex: 1 1 auto;
+  min-height: 32px;
+  justify-content: center;
+  font-size: 11px;
+}
+.bpq-note {
+  font-size: 11px;
+  color: var(--mut);
+  line-height: 1.4;
+}
+@media (pointer: coarse) {
+  .ben-pqc-pill {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+  .bpq-actions .ben-btn {
+    min-height: 44px;
+  }
+}
+
 /* src/frontend/styles/index.css */

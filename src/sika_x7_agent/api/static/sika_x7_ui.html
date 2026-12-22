@@ -304,6 +304,21 @@
           <button class="ben-tab" type="button" role="tab" data-ben-mode="music" title="Music for trading">Music</button>
         </div>
         <span class="ben-chrome-sp"></span>
+        <button
+          class="ben-pqc-pill"
+          id="benPqcBtn"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="benPqcSheet"
+          title="Post-quantum security status &amp; X-Ray vault"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6l8-3z"/>
+            <path d="M9.5 12l1.8 1.8L15 10"/>
+          </svg>
+          <span id="benPqcLbl">SEC</span>
+        </button>
         <button class="ben-icon-btn" id="benExpandBtn" type="button" title="Expand / dock media card" aria-label="Expand media card">⤢</button>
         <button class="ben-gear" id="benGear" type="button" title="Adjust flag, image &amp; bot" aria-label="Adjust flag and bot">⚙</button>
       </div>
@@ -589,6 +604,21 @@
 </div>
 <input type="file" id="benBotFile" accept="image/*" hidden />
 <input type="file" id="benBgFile" accept="image/*" hidden />
+
+<!-- Post-quantum security status + X-Ray vault -->
+<div class="ben-pqc-sheet" id="benPqcSheet" role="dialog" aria-modal="false" aria-labelledby="benPqcTitle" hidden>
+  <div class="bpq-hd">
+    <strong id="benPqcTitle">Post-Quantum Security</strong>
+    <button class="ben-icon-btn" id="benPqcClose" type="button" aria-label="Close security panel">✕</button>
+  </div>
+  <div class="bpq-rows" id="benPqcRows"></div>
+  <div class="bpq-actions">
+    <button class="ben-btn pri" id="bpqLockXray" type="button">Seal X-Ray Vault</button>
+    <button class="ben-btn" id="bpqUnlockXray" type="button">Unlock X-Ray</button>
+    <button class="ben-btn" id="bpqCopyPub" type="button">Copy Public Keys</button>
+  </div>
+  <div class="bpq-note" id="benPqcNote">Checking backend status…</div>
+</div>
 
 
 
