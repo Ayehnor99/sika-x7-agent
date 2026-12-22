@@ -610,7 +610,7 @@ def get_pulse_feed(limit: int = 12, mode: str = "all") -> dict[str, Any]:
     elif mode == "brief":
         where = "WHERE tag = 'BRIEF'"
     with _DB_LOCK:
-        rows = _CONN.execute(
+        rows = _CONN.execute(  # nosec B608 - where is a fixed internal clause, limit is bound
             f"""SELECT video_id, channel_title, title, thumb, published_at, ts_epoch,
                        duration_str, views, is_live, tag, score
                 FROM yt_videos {where}
