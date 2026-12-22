@@ -2370,8 +2370,9 @@ var SikaDrawings = (() => {
 // src/frontend/js/tokens.js
 var SCHEMES = { tv: "TV", bn: "Binance", bo: "B/O" };
 var TYPES = { candle: "Candles", hollow: "Hollow", line: "Line", area: "Area" };
-var EMA_PALETTE = ["#38bdf8", "#fbbf24", "#fb7185", "#a78bfa", "#22d3ee", "#f472b6", "#a3e635", "#fb923c"];
-var LIGHT_COLOR_MAP = { "#fbbf24": "#d97706", "#22d3ee": "#0891b2", "#a3e635": "#4d7c0f", "#38bdf8": "#0284c7" };
+var EMA_PALETTE = ["#38bdf8", "#f0b54a", "#e48ad0", "#cfd3da", "#38c6e0", "#e48ad0", "#a3e635", "#fb923c"];
+var LEGACY_EMA_COLORS = { "#fbbf24": "#f0b54a", "#fb7185": "#e48ad0", "#a78bfa": "#cfd3da" };
+var LIGHT_COLOR_MAP = { "#f0b54a": "#b45f0a", "#e48ad0": "#a8327f", "#cfd3da": "#475569", "#38c6e0": "#0891b2", "#38bdf8": "#0284c7", "#a3e635": "#4d7c0f", "#fb923c": "#c2410c" };
 function withAlpha(color, alpha) {
   const a = Number(alpha);
   const txt = String(color == null ? "" : color).trim();
@@ -4246,7 +4247,7 @@ function riTrickClass(t) {
     fpLayers: Object.assign({}, DEFAULT_FP_LAYERS),
     smcLayers: Object.assign({}, DEFAULT_SMC_LAYERS),
     smcCfg: Object.assign({}, DEFAULT_SMC_CFG),
-    emas: [{ p: 20, c: "#fbbf24", on: true }, { p: 60, c: "#fb7185", on: true }, { p: 200, c: "#a78bfa", on: false }],
+    emas: [{ p: 20, c: "#f0b54a", on: true }, { p: 60, c: "#e48ad0", on: true }, { p: 200, c: "#cfd3da", on: false }],
     volEma: 20,
     macdCfg: [12, 26, 9],
     bw: 8.5,
@@ -4265,6 +4266,7 @@ function riTrickClass(t) {
     }));
     S.emas = clean.length ? clean : DEFAULT_STATE.emas.map((e) => ({ ...e }));
   }
+  S.emas = S.emas.map((e) => ({ ...e, c: LEGACY_EMA_COLORS[String(e.c || "").toLowerCase()] || e.c }));
   if (!Array.isArray(S.macdCfg) || S.macdCfg.length !== 3) S.macdCfg = [12, 26, 9];
   {
     const f = clamp(parseInt(S.macdCfg[0], 10) || 12, 2, 200), s = clamp(parseInt(S.macdCfg[1], 10) || 26, f + 1, 400), g = clamp(parseInt(S.macdCfg[2], 10) || 9, 2, 100);
@@ -4610,6 +4612,7 @@ function riTrickClass(t) {
       tag: g("--tag"),
       tagFg: g("--tag-fg"),
       acc: g("--acc"),
+      accText: g("--acc-text"),
       smc: g("--smc"),
       gold: g("--gold"),
       ema: g("--ema"),
@@ -4620,17 +4623,24 @@ function riTrickClass(t) {
       msig: g("--msig"),
       vema: g("--vema"),
       vemaFg: g("--vema-fg"),
-      pink: g("--pink"),
-      cyan: g("--fp-cyan"),
-      buyText: isLight ? "#064e3b" : "#d9f9ec",
-      sellText: isLight ? "#7f1d1d" : "#ffe4e6",
-      buyImb: isLight ? "#047857" : S.scheme === "bo" ? "#93c5fd" : "#4ade80",
-      sellImb: isLight ? "#b91c1c" : S.scheme === "bo" ? "#fcd34d" : "#fb7185",
-      pocFill: isLight ? "rgba(180,95,10,0.16)" : "rgba(240,181,74,0.17)",
-      vpFill: isLight ? "rgba(111,118,143,0.20)" : "rgba(134,140,155,0.20)",
-      vpVa: isLight ? "rgba(8,145,178,0.22)" : "rgba(34,199,221,0.22)",
-      zoneBuy: `rgba(${rgb(up).join(",")},${isLight ? "0.14" : "0.11"})`,
-      zoneSell: `rgba(${rgb(dn).join(",")},${isLight ? "0.13" : "0.11"})`,
+      pink: g("--orchid"),
+      cyan: g("--cyan"),
+      blue: g("--blue"),
+      orchid: g("--orchid"),
+      fpText: isLight ? g("--fg-hi") : g("--fp-text"),
+      white: g("--white"),
+      upText: g("--up-text"),
+      dnText: g("--dn-text"),
+      lineControl: g("--line-control"),
+      buyText: g("--fp-text") || (isLight ? "#1e2a5a" : "#eef0f3"),
+      sellText: g("--fp-text") || (isLight ? "#1e2a5a" : "#eef0f3"),
+      buyImb: g("--white"),
+      sellImb: g("--white"),
+      pocFill: withAlpha(g("--gold"), 0.14),
+      vpFill: withAlpha(g("--mut"), 0.2),
+      vpVa: withAlpha(g("--cyan"), 0.22),
+      zoneBuy: withAlpha(up, 0.14),
+      zoneSell: withAlpha(dn, 0.14),
       isLight
     };
     const mt = document.querySelector('meta[name="theme-color"]');
@@ -8204,7 +8214,8 @@ Research context only — not a trade signal.`;
     }
     const g = layout(), { W, H } = g;
     if (!W || !H) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 680 ? 1.75 : 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const px = (v) => Math.round(v * dpr) / dpr;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
@@ -8237,33 +8248,31 @@ Research context only — not a trade signal.`;
     const { L, T, pr, pB } = g, sw = smc.sw.latest, it = smc.it.latest;
     ctx.save();
     ctx.globalAlpha = alphaScale;
-    const zone = (x0, y0, w, h, rgb, a0) => {
+    const zone = (x0, y0, w, h, color, a0, dashed) => {
+      const hh = Math.max(2, h);
       const gr = ctx.createLinearGradient(x0, 0, x0 + w, 0);
-      gr.addColorStop(0, `rgba(${rgb},${a0})`);
-      gr.addColorStop(1, `rgba(${rgb},0.03)`);
+      gr.addColorStop(0, withAlpha(color, a0));
+      gr.addColorStop(1, withAlpha(color, 0.03));
       ctx.fillStyle = gr;
-      rrect(x0, y0, w, Math.max(2, h), 3);
+      rrect(x0, y0, w, hh, 3);
       ctx.fill();
-      ctx.fillStyle = `rgba(${rgb},0.65)`;
-      ctx.fillRect(x0, y0 + 1, 2, Math.max(1, h - 2));
+      ctx.fillStyle = withAlpha(color, 0.72);
+      if (dashed) {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = withAlpha(color, 0.8);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 1, y0 + 1);
+        ctx.lineTo(x0 + 1, y0 + hh - 1);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillRect(x0, y0 + 1, 2, Math.max(1, hh - 2));
+      }
     };
-    if (S.smcLayers.pd && sw.top != null && sw.bot != null && sw.top > sw.bot && alphaScale > 0.5) {
-      const mid = (sw.top + sw.bot) / 2, x0 = clamp(X(Math.min(sw.topI, sw.botI)), L, pr - 20);
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = withAlpha(C.mut, 0.467);
-      ctx.beginPath();
-      ctx.moveTo(x0, Y(mid));
-      ctx.lineTo(pr, Y(mid));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = C.mut;
-      ctx.font = "600 9px Inter, sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillText("PREMIUM", pr - 5, Y(sw.top) + 10);
-      ctx.fillText("DISCOUNT", pr - 5, Y(sw.bot) - 10);
-    }
     const tagBoxes = [];
-    const zoneTag = (label, yTop, yBot, hex) => {
+    const zoneTag = (label, yTop, yBot, color) => {
       if (alphaScale <= 0.5) return;
       const visTop = Math.max(Math.min(yTop, yBot), T), visBot = Math.min(Math.max(yTop, yBot), pB);
       if (visBot < T + 1 || visTop > pB - 1) return;
@@ -8291,20 +8300,21 @@ Research context only — not a trade signal.`;
       }
       tagBoxes.push({ y: ty, h: th });
       ctx.globalAlpha = 0.94;
-      ctx.fillStyle = hex;
+      ctx.fillStyle = color;
       rrect(tx, ty, tw, th, 5);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = inkOn(hex);
+      ctx.fillStyle = inkOn(color);
       ctx.fillText(label, tx + 6, ty + th / 2 + 0.5);
       ctx.restore();
     };
     if (S.smcLayers.fvg) {
       for (const f of smc.fvg.latest.slice(-7)) {
+        const color = f.dir === 1 ? C.up : C.dn;
         const x0 = clamp(X(f.idx) - bw / 2, L, pr - 8);
         const yT = Y(f.top), yB = Y(f.bot);
-        zone(x0, yT, pr - x0, yB - yT, f.dir === 1 ? "47,187,136" : "176,164,245", 0.22);
-        zoneTag(f.dir === 1 ? "Bull FVG" : "Bear FVG", yT, yB, f.dir === 1 ? "#10b981" : "#8b5cf6");
+        zone(x0, yT, pr - x0, yB - yT, color, 0.1, true);
+        zoneTag(f.dir === 1 ? "Bull FVG" : "Bear FVG", yT, yB, color);
       }
     }
     if (S.smcLayers.ob) {
@@ -8313,10 +8323,11 @@ Research context only — not a trade signal.`;
         ...sw.obs.slice(-2).map((o) => ({ ...o, lbl: "SW OB" }))
       ];
       for (const o of obs) {
+        const color = o.dir === 1 ? C.up : C.dn;
         const x0 = clamp(X(o.idx) - bw / 2, L, pr - 8);
         const yT = Y(o.hi), yB = Y(o.lo);
-        zone(x0, yT, pr - x0, yB - yT, o.dir === 1 ? "76,143,245" : "232,88,95", 0.24);
-        zoneTag(`${o.dir === 1 ? "Bull" : "Bear"} ${o.lbl}`, yT, yB, o.dir === 1 ? "#3b82f6" : "#ef4444");
+        zone(x0, yT, pr - x0, yB - yT, color, 0.16, false);
+        zoneTag(`${o.dir === 1 ? "Bull" : "Bear"} ${o.lbl}`, yT, yB, color);
       }
     }
     if (alphaScale > 0.5) {
@@ -8367,6 +8378,8 @@ Research context only — not a trade signal.`;
   }
   function drawCandlesticks(g) {
     if (!candles.length) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const px = (v) => Math.round(v * dpr) / dpr;
     const { W, H, L, R, T, B, pr, pB, fullB, sub } = g;
     drawWatermark(g);
     const len = candles.length, bw = S.bw, I = indData(), smc = S.showCenter ? smcData() : null;
@@ -8406,7 +8419,7 @@ Research context only — not a trade signal.`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (let p = Math.ceil(lo / step) * step, k = 0; p <= hi && k < 32; p += step, k++) {
-      const y = Math.round(Y(p)) + 0.5;
+      const y = px(Y(p)) + 0.5 / dpr;
       if (y < T || y > pB) continue;
       ctx.beginPath();
       ctx.moveTo(L, y);
@@ -8453,10 +8466,12 @@ Research context only — not a trade signal.`;
     }
     if (S.type === "candle" || S.type === "hollow") {
       for (let i = i0; i <= i1; i++) {
-        const c = candles[i], up = c.c >= c.o, x = Math.round(X(i)), yo = Y(c.o), yc = Y(c.c);
+        const c = candles[i], up = c.c >= c.o, xw = px(X(i));
+        const yo = px(Y(c.o)), yc = px(Y(c.c)), yh = px(Y(c.h)), yl = px(Y(c.l));
         ctx.fillStyle = ctx.strokeStyle = up ? C.up : C.dn;
-        ctx.fillRect(x, Math.round(Y(c.h)), 1, Math.max(1, Math.round(Y(c.l) - Y(c.h))));
-        const top = Math.round(Math.min(yo, yc)), h = Math.max(1, Math.round(Math.abs(yo - yc)));
+        ctx.fillRect(xw, yh, Math.max(1 / dpr, 1), Math.max(1 / dpr, yl - yh));
+        const top = Math.min(yo, yc), h = Math.max(1 / dpr, Math.abs(yo - yc));
+        const x = Math.round(X(i));
         if (S.type === "hollow" && up && bodyW > 2) ctx.strokeRect(x - (bodyW >> 1) + 0.5, top + 0.5, bodyW - 1, Math.max(1, h - 1));
         else ctx.fillRect(x - (bodyW >> 1), top, bodyW, h);
       }
@@ -8655,6 +8670,8 @@ Research context only — not a trade signal.`;
   }
   function drawFootprint(g) {
     if (!fpBars.length) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const px = (v) => Math.round(v * dpr) / dpr;
     const { W, H, L, R, T, pr, pB, statsTop, cvdTop, vm } = g;
     const n = fpBars.length, barW = S.fpBarW, sp = stepPrice(), sd = stepDec();
     let animMore = false;
@@ -8787,7 +8804,7 @@ Research context only — not a trade signal.`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const p of yTicks) {
-      const y = Math.round(Y(p)) + 0.5;
+      const y = px(Y(p)) + 0.5 / dpr;
       if (y >= T && y <= pB) {
         ctx.moveTo(L, y);
         ctx.lineTo(pr, y);
@@ -8926,14 +8943,16 @@ Research context only — not a trade signal.`;
         const vr = an.maxRowVol > 0 ? r.tot / an.maxRowVol : 0;
         const dr = an.maxDeltaAbs > 0 ? Math.abs(r.delta) / an.maxDeltaAbs : 0;
         if (S.fpMode === "ba") {
-          const bA = Math.min(C.isLight ? 0.5 : 0.66, 0.08 + (an.maxRowVol > 0 ? r.bid / an.maxRowVol * 0.74 : 0)) * dim;
-          const aA = Math.min(C.isLight ? 0.5 : 0.66, 0.08 + (an.maxRowVol > 0 ? r.ask / an.maxRowVol * 0.74 : 0)) * dim;
+          const shareB = an.maxRowVol > 0 ? r.bid / an.maxRowVol : 0;
+          const shareA = an.maxRowVol > 0 ? r.ask / an.maxRowVol : 0;
+          const bA = Math.min(1, 0.07 + shareB * 0.35) * dim;
+          const aA = Math.min(1, 0.07 + shareA * 0.35) * dim;
           ctx.fillStyle = `rgba(${sr},${sg},${sb},${bA.toFixed(3)})`;
           ctx.fillRect(boxL, yT + 0.5, boxW * 0.5 - 0.5, Math.max(1, cellH - 1));
           ctx.fillStyle = `rgba(${br},${bg},${bb},${aA.toFixed(3)})`;
           ctx.fillRect(midX + 0.5, yT + 0.5, boxW * 0.5 - 0.5, Math.max(1, cellH - 1));
         } else if (S.fpMode === "bah") {
-          const alpha = (0.28 + vr * 0.44) * dim, hb2 = boxW * 0.5 - 1;
+          const alpha = (0.07 + vr * 0.35) * dim, hb2 = boxW * 0.5 - 1;
           const bw = an.maxRowVol > 0 ? r.bid / an.maxRowVol * hb2 : 0;
           const aw = an.maxRowVol > 0 ? r.ask / an.maxRowVol * hb2 : 0;
           ctx.fillStyle = `rgba(${sr},${sg},${sb},0.07)`;
@@ -8950,11 +8969,11 @@ Research context only — not a trade signal.`;
           }
         } else if (S.fpMode === "delta") {
           const [rr, rg, rb] = r.delta >= 0 ? C.buyRGB : C.sellRGB;
-          ctx.fillStyle = `rgba(${rr},${rg},${rb},${((0.12 + dr * 0.65) * dim).toFixed(3)})`;
+          ctx.fillStyle = withAlpha(r.delta >= 0 ? C.up : C.dn, (0.1 + dr * 0.32) * dim);
           ctx.fillRect(boxL, yT + 0.5, boxW, Math.max(1, cellH - 1));
         } else {
           const [rr, rg, rb] = r.delta >= 0 ? C.buyRGB : C.sellRGB;
-          ctx.fillStyle = `rgba(${rr},${rg},${rb},${((0.12 + vr * 0.6) * dim).toFixed(3)})`;
+          ctx.fillStyle = withAlpha(r.delta >= 0 ? C.up : C.dn, (0.1 + vr * 0.32) * dim);
           ctx.fillRect(boxL, yT + 0.5, vr * boxW, Math.max(1, cellH - 1));
         }
         if (S.fpLayers.poc && r.isPOC) {
@@ -8968,23 +8987,31 @@ Research context only — not a trade signal.`;
         if ((showFull || showCompact) && cellH >= 9.2) {
           const sImb = S.fpLayers.imb && r.sellImb;
           const bImb = S.fpLayers.imb && r.buyImb;
+          if (sImb) {
+            ctx.fillStyle = C.dn;
+            ctx.fillRect(boxL, yT + 0.5, 2 / dpr, Math.max(1, cellH - 1));
+          }
+          if (bImb) {
+            ctx.fillStyle = C.up;
+            ctx.fillRect(boxL + boxW - 2 / dpr, yT + 0.5, 2 / dpr, Math.max(1, cellH - 1));
+          }
           if ((S.fpMode === "ba" || S.fpMode === "bah") && (showFull || barW >= 58)) {
             ctx.textAlign = "right";
-            ctx.fillStyle = sImb ? C.sellImb : dim < 1 ? C.mut : C.sellText;
+            ctx.fillStyle = sImb ? C.sellImb : C.sellText;
             ctx.font = `${sImb || r.isPOC ? 700 : 500} ${fontSz}px Inter, ui-monospace, monospace`;
             ctx.fillText(fv(r.bid), midX - 3, cy + 0.5);
             ctx.textAlign = "left";
-            ctx.fillStyle = bImb ? C.buyImb : dim < 1 ? C.mut : C.buyText;
+            ctx.fillStyle = bImb ? C.buyImb : C.buyText;
             ctx.font = `${bImb || r.isPOC ? 700 : 500} ${fontSz}px Inter, ui-monospace, monospace`;
             ctx.fillText(fv(r.ask), midX + 3, cy + 0.5);
           } else if (S.fpMode === "vol") {
             ctx.textAlign = "center";
-            ctx.fillStyle = dim < 1 ? C.mut : C.fgHi;
+            ctx.fillStyle = dim < 1 ? C.fg : C.fgHi;
             ctx.font = `${r.isPOC ? 700 : 500} ${fontSz}px Inter, ui-monospace, monospace`;
             ctx.fillText(fv(r.tot), midX, cy + 0.5);
           } else {
             ctx.textAlign = "center";
-            ctx.fillStyle = dim < 1 ? C.mut : r.delta >= 0 ? C.buyText : C.sellText;
+            ctx.fillStyle = dim < 1 ? C.fg : C.sellText;
             ctx.font = `${r.isPOC ? 700 : 600} ${fontSz}px Inter, ui-monospace, monospace`;
             ctx.fillText((r.delta >= 0 ? "+" : "") + fv(r.delta), midX, cy + 0.5);
           }

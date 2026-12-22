@@ -187,7 +187,7 @@
 
   /* chat.css */
   .sika-btn-avatar { width:16px; height:16px; border-radius:5px; object-fit:contain; background:var(--bg2); }
-  .sika-fab { position:fixed; right:14px; bottom:68px; z-index:22; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 7px; border:0; border-radius:999px; background:var(--raised-bg,var(--bg1)); color:var(--fg-hi); box-shadow:var(--raise,0 8px 24px rgba(0,0,0,.35)); cursor:pointer; font:700 12px var(--sans); transition:transform .14s,box-shadow .14s; }
+  .sika-fab { position:fixed; right:14px; bottom:68px; z-index:22; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 7px; border:0; border-radius:999px; background:var(--raised-bg,var(--bg1)); color:var(--fg-hi); box-shadow:var(--raise,0 8px 24px color-mix(in srgb, var(--black) 35.0%, transparent)); cursor:pointer; font:700 12px var(--sans); transition:transform .14s,box-shadow .14s; }
   .sika-fab:hover { transform:translateY(-1px); }
   .sika-fab img { width:34px; height:34px; border-radius:11px; object-fit:contain; background:var(--bg2); padding:1px; flex-shrink:0; box-shadow:var(--inset-sm,0 0 0 1px var(--line)); }
   .sika-panel, .sika-panel * { user-select:text; -webkit-user-select:text; }
@@ -209,7 +209,7 @@
   .sika-bubble { max-width:86%; padding:10px 12px; border-radius:17px; font:500 12.5px/1.5 var(--sans); color:var(--fg); background:var(--bg2); border:1px solid var(--line); word-break:break-word; }
   .sika-msg.assistant .sika-bubble { border-top-left-radius:5px; }
   .sika-msg.user .sika-bubble { background:var(--acc-soft); border-color:var(--acc-bd); color:var(--fg-hi); border-top-right-radius:5px; white-space:pre-wrap; }
-  .sika-bubble.err { border-color:var(--dn,#e05252); }
+  .sika-bubble.err { border-color:var(--dn,var(--dn)); }
   .sika-md p { margin:0 0 7px; }
   .sika-md p:last-child { margin-bottom:0; }
   .sika-md ul, .sika-md ol { margin:2px 0 7px; padding-left:17px; }
@@ -244,9 +244,9 @@
   .sika-form .pri-btn:disabled { opacity:.55; cursor:wait; }
   .sika-form .sika-mic { flex:none; width:38px; height:38px; padding:0; border-radius:13px; display:grid; place-items:center; color:var(--mut); }
   .sika-form .sika-mic:hover { color:var(--acc); }
-  .sika-form .sika-mic.rec { color:var(--dn,#e05252); animation:sikaMicPulse 1.1s ease-in-out infinite; }
+  .sika-form .sika-mic.rec { color:var(--dn,var(--dn)); animation:sikaMicPulse 1.1s ease-in-out infinite; }
   .sika-form .sika-mic:disabled { opacity:.55; cursor:wait; }
-  @keyframes sikaMicPulse { 0%,100% { box-shadow:var(--inset-sm,0 0 0 1px var(--line)); } 50% { box-shadow:var(--inset-sm,0 0 0 1px var(--dn,#e05252)),0 0 0 4px rgba(224,82,82,.14); } }
+  @keyframes sikaMicPulse { 0%,100% { box-shadow:var(--inset-sm,0 0 0 1px var(--line)); } 50% { box-shadow:var(--inset-sm,0 0 0 1px var(--dn,var(--dn))),0 0 0 4px color-mix(in srgb, var(--dn) 14.0%, transparent); } }
   .sika-judge-sheet { max-width:520px; }
   .sika-judge-head { display:flex; align-items:center; gap:10px; }
   .sika-judge-head img { width:44px; height:44px; border-radius:14px; object-fit:contain; background:var(--bg2); padding:2px; box-shadow:var(--inset-sm,0 0 0 1px var(--line)); }
