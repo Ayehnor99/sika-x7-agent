@@ -1,11 +1,195 @@
 @layer layout {
+  /* ── App shell: CSS Grid rows header / deck / workspace / toolbar ── */
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "header" "deck" "workspace" "toolbar";
+    width: 100%;
+    max-width: 100vw;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    --dock-w: 0px;
+    --dock-default-w: clamp(340px, 28vw, 480px);
+  }
+  html.dock-open .app { --dock-w: var(--dock-saved-w, var(--dock-default-w)); }
+  .topbar { grid-area: header; }
+  .risk-bar { grid-area: header; }
+  .panel-deck { grid-area: deck; min-width: 0; }
+  .dock-wrap { grid-area: toolbar; }
+
+  .workspace {
+    grid-area: workspace;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dock-w, 0px);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 0;
+    row-gap: 0;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    position: relative;
+  }
+  html.dock-open .workspace { column-gap: 12px; }
+  .chart-area {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+  }
+  .chart-stage { flex: 1 1 auto; min-width: 0; min-height: 0; position: relative; }
+
+  /* ── Unified resizable right dock ── */
+  .right-dock {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--r-xl);
+    background: var(--raised-bg);
+    box-shadow: var(--raise);
+    color: var(--fg);
+    font-family: var(--sans);
+  }
+  html:not(.dock-open) .right-dock {
+    visibility: hidden;
+    pointer-events: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .rd-resize {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 12px;
+    transform: translateX(-50%);
+    cursor: col-resize;
+    z-index: 8;
+    touch-action: none;
+  }
+  .rd-resize::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 40%;
+    width: 2px;
+    height: 20%;
+    min-height: 26px;
+    border-radius: 99px;
+    background: var(--line-hi);
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .rd-resize:hover::after, .rd-resize:focus-visible::after { opacity: 1; }
+  .rd-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 8px 8px 10px;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+  .rd-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .rd-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 2px;
+    border-radius: 12px;
+    background: var(--well);
+    box-shadow: var(--inset-sm);
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-behavior: auto;
+    overscroll-behavior-x: contain;
+  }
+  .rd-tabs::-webkit-scrollbar { display: none; }
+  .rd-tab {
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: var(--mut);
+    font: 700 10.5px var(--sans);
+    padding: 6px 9px;
+    border-radius: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .15s, color .15s, box-shadow .15s;
+  }
+  .rd-tab:hover { color: var(--fg-hi); }
+  .rd-tab.on { background: var(--raised-bg); color: var(--fg-hi); box-shadow: var(--raise-xs); }
+  .rd-tab.playing::after { content: "♪"; margin-left: 3px; color: var(--gold); font-size: 9px; }
+  .rd-close { width: 30px; height: 30px; padding: 0; border-radius: 50%; justify-content: center; flex: none; font-size: 12px; }
+  .rd-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .rd-pane {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .rd-pane.on { visibility: visible; opacity: 1; pointer-events: auto; }
+  html:not(.dock-open) .rd-pane { visibility: hidden; opacity: 0; pointer-events: none; }
+
+  /* Chat pane fills the Copilot tab */
+  .sika-panel {
+    overflow: hidden;
+    border-radius: 0;
+    background: transparent;
+    color: var(--fg);
+    box-shadow: none;
+  }
+  .sika-panel, .sika-panel * { user-select: text; -webkit-user-select: text; }
+  .sika-panel-head { padding: 2px 2px 8px; }
+  .sika-panel .sika-panel-head { padding-left: 2px; padding-right: 2px; }
+  .sika-msgs { padding: 4px 2px 8px; }
+  .sika-ctxbar { padding: 0 2px 8px; }
+  .sika-voicebar { padding: 0 2px 8px; }
+  .sika-suggest { padding: 0 2px 8px; }
+  .sika-panel-note { margin: 0 0 8px; }
+  .sika-form { padding: 8px 2px calc(8px + env(safe-area-inset-bottom, 0px)); background: transparent; }
+
   /* chat.css */
   .sika-btn-avatar { width:16px; height:16px; border-radius:5px; object-fit:contain; background:var(--bg2); }
   .sika-fab { position:fixed; right:14px; bottom:68px; z-index:22; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 7px; border:0; border-radius:999px; background:var(--raised-bg,var(--bg1)); color:var(--fg-hi); box-shadow:var(--raise,0 8px 24px rgba(0,0,0,.35)); cursor:pointer; font:700 12px var(--sans); transition:transform .14s,box-shadow .14s; }
   .sika-fab:hover { transform:translateY(-1px); }
   .sika-fab img { width:34px; height:34px; border-radius:11px; object-fit:contain; background:var(--bg2); padding:1px; flex-shrink:0; box-shadow:var(--inset-sm,0 0 0 1px var(--line)); }
-  .sika-panel { position:fixed; right:14px; bottom:124px; z-index:23; width:min(450px,calc(100vw - 24px)); height:min(700px,calc(100dvh - 148px)); display:none; flex-direction:column; overflow:hidden; border-radius:26px; background:var(--raised-bg,var(--bg1)); color:var(--fg); box-shadow:var(--raise,0 18px 48px rgba(0,0,0,.55)); }
-  .sika-panel.on { display:flex; }
   .sika-panel, .sika-panel * { user-select:text; -webkit-user-select:text; }
   .sika-panel-head { display:flex; align-items:center; gap:9px; padding:12px 13px 10px; border-bottom:0; flex-shrink:0; }
   .sika-panel-head .sika-avatar { width:44px; height:44px; border-radius:15px; object-fit:contain; flex-shrink:0; background:var(--bg2); padding:2px; box-shadow:var(--inset-sm,0 0 0 1px var(--line)); }
@@ -78,7 +262,72 @@
   @media (max-width:680px) {
     .sika-fab { right:8px; bottom:58px; padding:5px 10px 5px 6px; }
     .sika-fab .sika-fab-txt { display:none; }
-    .sika-panel { right:8px; left:8px; bottom:112px; width:auto; height:min(74dvh,640px); border-radius:20px; }
     .sika-judge-grid { grid-template-columns:1fr; }
   }
+
+  /* Mobile / tablet: right dock becomes a bottom sheet with peek / half / full snaps */
+  @media (max-width: 1099px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      column-gap: 0;
+      row-gap: 0;
+    }
+    html.dock-open .workspace { column-gap: 0; row-gap: 8px; }
+    .chart-area { grid-column: 1; grid-row: 1; gap: 8px; }
+    .right-dock {
+      grid-column: 1;
+      grid-row: 2;
+      width: 100%;
+      height: 0;
+      max-height: 100%;
+      border-radius: 18px 18px 6px 6px;
+      transition: height .18s var(--ease);
+    }
+    html.dock-open .right-dock { height: var(--sheet-h, 52px); }
+    .right-dock[data-snap="peek"] { --sheet-h: 54px; }
+    .right-dock[data-snap="half"] { --sheet-h: clamp(150px, 38dvh, 340px); }
+    .right-dock[data-snap="full"] { --sheet-h: min(74dvh, 640px); }
+    .right-dock[data-snap="peek"] .rd-body { overflow: hidden; visibility: hidden; opacity: 0; pointer-events: none; }
+    .right-dock[data-snap="peek"] .rd-pane { visibility: hidden; }
+    .rd-resize {
+      left: 50%;
+      top: 0;
+      bottom: auto;
+      width: 54px;
+      height: 16px;
+      transform: translateX(-50%);
+      cursor: ns-resize;
+      display: grid;
+      place-items: center;
+    }
+    .rd-resize::after {
+      position: static;
+      width: 34px;
+      height: 4px;
+      min-height: 0;
+      opacity: .85;
+      background: var(--line-hi);
+    }
+    .rd-head { padding: 12px 8px 5px; gap: 5px; }
+    .rd-tab { padding: 6px 8px; font-size: 10px; }
+    .rd-close { width: 28px; height: 28px; }
+    .rd-pane { padding: 8px 10px 10px; }
+  }
+
+  /* Copilot pane compaction inside the dock */
+  .rd-pane.sika-panel .sika-panel-head { padding: 2px 2px 8px; }
+  .rd-pane.sika-panel .sika-ctxbar { padding: 0 2px 8px; }
+  .rd-pane.sika-panel .sika-voicebar { padding: 0 2px 8px; }
+  .rd-pane.sika-panel .sika-panel-note { margin: 0 0 8px; padding: 7px 9px; }
+  .rd-pane.sika-panel .sika-msgs { padding: 4px 2px 8px; gap: 10px; }
+  .rd-pane.sika-panel .sika-suggest { padding: 0 2px 8px; }
+  .rd-pane.sika-panel .sika-form { padding: 8px 2px calc(8px + env(safe-area-inset-bottom, 0px)); background: transparent; border-top: 1px solid var(--line); }
+  /* Keep the floating Copilot launcher in the toolbar strip (never over the chart/axis/latest bar), hidden while dock is open */
+  .sika-fab { right: auto; left: var(--gutter); bottom: 2px; z-index: 6; }
+  html.dock-open .sika-fab { opacity: 0; visibility: hidden; pointer-events: none; }
+  @media (max-width: 760px) {
+    .sika-fab { display: none; }
+  }
+
 }
