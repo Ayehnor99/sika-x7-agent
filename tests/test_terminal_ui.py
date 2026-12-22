@@ -322,14 +322,14 @@ def test_ui_file_exists():
 
 def test_desktop_deck_fit_layout_rules():
     """Laptop deck structure: 3-column deck with the always-visible media card; cards never clip."""
-    block = (STYLES_DIR / "deck-fit.css").read_text(encoding="utf-8")
-    ben_css = (STYLES_DIR / "media.css").read_text(encoding="utf-8")
+    block = (STYLES_DIR / "components.css").read_text(encoding="utf-8")
     # Empty-shell collapse rule remains as a fallback.
     assert ".panel-deck > .ben-bar:empty" in block
-    # The shared btc_lord media card (#benBar) is always visible in the deck.
-    assert ".panel-deck > .ben-bar { display: flex !important;" in ben_css
-    assert '.ben-bar[data-media-mode="videos"] .ben-pane-videos' in ben_css
-    assert '.ben-bar[data-media-mode="music"] .ben-pane-music' in ben_css
+    # The shared btc_lord media card (#benBar) is always visible in the deck
+    # (layers make the old !important override unnecessary).
+    assert ".panel-deck > .ben-bar { display: flex;" in block
+    assert '.ben-bar[data-media-mode="videos"] .ben-pane-videos' in block
+    assert '.ben-bar[data-media-mode="music"] .ben-pane-music' in block
     # Cards stretch to equal height and never clip their content.
     assert "align-items: stretch" in block
     assert "overflow: visible" in block

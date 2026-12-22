@@ -198,12 +198,14 @@ def test_pqc_ui_markup_css_and_module_wired():
         'id="bpqCopyPub"',
     ):
         assert token in html, token
-    css = (STYLES_DIR / "security.css").read_text(encoding="utf-8")
-    assert ".ben-pqc-pill" in css and ".ben-pqc-sheet" in css
-    # No literal hex colours in the PQC CSS module.
+    css_all = (STYLES_DIR / "components.css").read_text(encoding="utf-8")
+    assert ".ben-pqc-pill" in css_all and ".ben-pqc-sheet" in css_all
+    # PQC rules were the last module in components.css; no literal hex colours there.
     import re
 
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
+    pqc_css = css_all.split("/* security.css */")[-1]
+    assert ".ben-pqc-pill" in pqc_css
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", pqc_css)
     sec_js = (JS_DIR / "security.js").read_text(encoding="utf-8")
     assert "innerHTML" not in sec_js
     assert "/api/security/status" in sec_js

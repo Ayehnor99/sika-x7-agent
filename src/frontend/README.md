@@ -6,8 +6,8 @@ served bundle (`/assets/app.js`, `/assets/app.css`, `/assets/fonts/*`).
 ```
 src/frontend/
   js/        ES modules: app orchestrator + tokens, strings, errors, chart, footprint,
-             ta, icons, chat, risk, media, ui
-  styles/    CSS modules imported in cascade order by styles/index.css
+             ta, icons, chat, risk, media, security, ui
+  styles/    5-layer CSS (tokens, base, layout, components, themes) + index.css
   fonts/     Self-hosted Inter + Playfair Display subset WOFF2 (OFL) and licenses
 ```
 

@@ -67,6 +67,11 @@ run(
   ],
   'CSS bundle',
 );
+// esbuild emits per-source comments; keep built app.css starting directly with the layer order.
+const cssPath = path.join(OUT, 'app.css');
+let bundledCss = fs.readFileSync(cssPath, 'utf8');
+bundledCss = bundledCss.replace(/\/\* src\/frontend\/styles\/[^*]+ \*\/\n?/g, '');
+fs.writeFileSync(cssPath, bundledCss);
 
 let fontCount = 0;
 for (const name of fs.readdirSync(FONT_DIR)) {

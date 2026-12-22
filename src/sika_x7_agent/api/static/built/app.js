@@ -276,83 +276,7 @@ var SikaCore = /* @__PURE__ */ (() => {
     const swLen = smcCfg?.sw || 50, itLen = smcCfg?.it || 5, eqLen = smcCfg?.eq || 3, atr200 = calcATRRMA(cs, 200);
     return { atr200, swLen, itLen, eqLen, sw: causalStructureStream(cs, atr200, swLen), it: causalStructureStream(cs, atr200, itLen), fvg: causalFvgStream(cs), eq: causalEqStream(cs, atr200, eqLen, 0.12) };
   }
-  function evalBenjamin(cs, tf, pre, macdCfg) {
-    const n = cs.length, markers = new Array(n).fill(null);
-    const emptyLive = { status: "FLAT", side: null, recent: false, barT: cs[n - 1]?.t || 0, px: cs[n - 1]?.c || 0, vw: null, buyPct: null, signal: null, checks: null };
-    if (n < 35) return { markers, count: 0, live: emptyLive };
-    const cfg = macdCfg || [12, 26, 9], cl = pre?.cl || cs.map((c) => c.c);
-    const macdObj = pre?.macdObj || calcMACD(cl, cfg[0], cfg[1], cfg[2]);
-    const atrArr = pre?.atrArr || calcATR(cs, 14);
-    const vwapArr = pre?.vwapArr || calcVWAP(cs, tf);
-    const smc = pre?.smcCtx || buildSmcContext(cs, pre?.smcCfg || { sw: 50, it: 5, eq: 3 });
-    const MIN_GAP = 8, TOUCH_WINDOW = 2, ZONE_ATR = 0.25;
-    let lastLongIdx = -1e9, lastShortIdx = -1e9, count = 0;
-    const checkBar = (i) => {
-      if (i < 1) return null;
-      const c = cs[i], prev = cs[i - 1], vw = vwapArr[i], a = atrArr[i];
-      const mc0 = macdObj.macd[i], mc1 = macdObj.macd[i - 1], sg0 = macdObj.signal[i], h0 = macdObj.hist[i], h1 = macdObj.hist[i - 1];
-      if ([vw, a, mc0, mc1, sg0, h0, h1].some((v) => v == null || !isFinite(v)) || a <= 0) return null;
-      const range = Math.max(1e-12, c.h - c.l);
-      const hasBuy = c.tbv != null && isFinite(c.tbv) && c.v > 0, buyPct = hasBuy ? c.tbv / c.v * 100 : null;
-      let lastTouchL = -1, lastTouchS = -1;
-      for (let j = Math.max(0, i - TOUCH_WINDOW + 1); j <= i; j++) {
-        const b = cs[j], vwj = vwapArr[j], aj = atrArr[j];
-        if (!b || vwj == null || aj == null || aj <= 0) continue;
-        const tj = Math.max(0.25 * aj, 5e-4 * vwj);
-        if (b.l <= vwj + tj && b.l >= vwj - 0.75 * aj) lastTouchL = j;
-        if (b.h >= vwj - tj && b.h <= vwj + 0.75 * aj) lastTouchS = j;
-      }
-      const strongUp = c.c >= c.o || c.c - c.l >= 0.55 * range, strongDn = c.c <= c.o || c.h - c.c >= 0.55 * range;
-      const aboveVwap = c.c > vw, belowVwap = c.c < vw;
-      const touchHoldL = lastTouchL >= 0 && aboveVwap && strongUp && (lastTouchL === i || c.c > prev.c && c.l >= vw - 0.5 * a);
-      const bounceRejS = lastTouchS >= 0 && belowVwap && strongDn && (lastTouchS === i || c.c < prev.c && c.h <= vw + 0.5 * a);
-      const buyBull = hasBuy && buyPct > 55, macdUp = mc0 > sg0 && mc0 > mc1 && h0 > h1;
-      const buyBear = hasBuy && buyPct < 45, macdDn = mc0 < sg0 && mc0 < mc1 && h0 < h1;
-      const sw = smc.sw?.snaps[i] || {}, it = smc.it?.snaps[i] || {}, fv2 = smc.fvg?.snaps[i] || [], eq = smc.eq?.snaps[i] || {};
-      const validRange = (r) => r && r.top != null && r.bot != null && r.top > r.bot;
-      const rng = validRange(sw) ? sw : validRange(it) ? it : null;
-      const zp = rng ? clamp((c.c - rng.bot) / (rng.top - rng.bot), 0, 1) * 100 : null;
-      const inDisc = zp != null && zp < 50, inPrem = zp != null && zp > 50;
-      const ztol = ZONE_ATR * Math.max(smc.atr200?.[i] || 0, 1e-12);
-      const zones = [
-        ...(sw.obs || []).map((z) => ({ dir: z.dir, hi: z.hi, lo: z.lo })),
-        ...(it.obs || []).map((z) => ({ dir: z.dir, hi: z.hi, lo: z.lo })),
-        ...fv2.map((z) => ({ dir: z.dir, hi: z.top, lo: z.bot }))
-      ];
-      const overlaps = (z, b) => b.l <= z.hi + ztol && b.h >= z.lo - ztol;
-      const atDemand = zones.some((z) => z.dir === 1 && (overlaps(z, c) || overlaps(z, prev)));
-      const atSupply = zones.some((z) => z.dir === -1 && (overlaps(z, c) || overlaps(z, prev)));
-      const prevSw = smc.sw?.snaps[i - 1] || {}, prev2Sw = smc.sw?.snaps[i - 2] || {}, prevEq = smc.eq?.snaps[i - 1] || {};
-      const sweepL = eq.sweptDir === 1 || prevEq.sweptDir === 1 || prevSw.bot != null && c.l < prevSw.bot && c.c > prevSw.bot || prev2Sw.bot != null && prev.l < prev2Sw.bot && prev.c > prev2Sw.bot;
-      const sweepS = eq.sweptDir === -1 || prevEq.sweptDir === -1 || prevSw.top != null && c.h > prevSw.top && c.c < prevSw.top || prev2Sw.top != null && prev.h > prev2Sw.top && prev.c < prev2Sw.top;
-      const locL = inDisc && !atSupply && (atDemand || sweepL);
-      const locS = inPrem && !atDemand && (atSupply || sweepS);
-      const swT = sw.trend || 0, itT = it.trend || 0;
-      const structL = swT === 1 && itT >= 0 || itT === 1 && atDemand && inDisc;
-      const structS = swT === -1 && itT <= 0 || itT === -1 && atSupply && inPrem;
-      const scoreL = [aboveVwap, touchHoldL, buyBull, macdUp, locL, structL].filter(Boolean).length;
-      const scoreS = [belowVwap, bounceRejS, buyBear, macdDn, locS, structS].filter(Boolean).length;
-      return { vw, buyPct, aboveVwap, touchHoldL, buyBull, macdUp, belowVwap, bounceRejS, buyBear, macdDn, zp, swT, itT, inDisc, inPrem, atDemand, atSupply, sweepL, sweepS, locL, locS, structL, structS, scoreL, scoreS, isLong: scoreL === 6, isShort: scoreS === 6 };
-    };
-    for (let i = 35; i <= n - 2; i++) {
-      const res = checkBar(i);
-      if (!res) continue;
-      if (res.isLong && i - lastLongIdx >= MIN_GAP) {
-        markers[i] = { side: "LONG", px: cs[i].c, vw: res.vw, buyPct: res.buyPct, checks: res };
-        lastLongIdx = i;
-        count++;
-      } else if (res.isShort && i - lastShortIdx >= MIN_GAP) {
-        markers[i] = { side: "SHORT", px: cs[i].c, vw: res.vw, buyPct: res.buyPct, checks: res };
-        lastShortIdx = i;
-        count++;
-      }
-    }
-    const lastIdx = n - 1, lastClosed = n - 2, lastRes = checkBar(lastIdx), mCurr = markers[lastClosed], mPrev = markers[lastClosed - 1];
-    const lc = cs[lastIdx], bNow = lc.v > 0 && lc.tbv != null && isFinite(lc.tbv) ? lc.tbv / lc.v * 100 : null;
-    const live = mCurr ? { status: mCurr.side, side: mCurr.side, recent: false, barT: cs[lastClosed].t, px: mCurr.px, vw: mCurr.vw, buyPct: mCurr.buyPct, signal: mCurr.checks, checks: lastRes } : mPrev ? { status: mPrev.side === "LONG" ? "RECENT_LONG" : "RECENT_SHORT", side: mPrev.side, recent: true, barT: cs[lastClosed - 1].t, px: mPrev.px, vw: mPrev.vw, buyPct: mPrev.buyPct, signal: mPrev.checks, checks: lastRes } : { status: "FLAT", side: null, recent: false, barT: lc.t, px: lc.c, vw: lastRes?.vw ?? vwapArr[lastIdx], buyPct: lastRes?.buyPct ?? bNow, signal: null, checks: lastRes };
-    return { markers, live, count };
-  }
-  return { IV, clamp, emaTV, calcMACD, boll, rsi, smaN, calcATR, calcVWAP, buildSmcContext, evalBenjamin };
+  return { IV, clamp, emaTV, calcMACD, boll, rsi, smaN, calcATR, calcVWAP, buildSmcContext };
 })();
 
 // src/frontend/js/footprint.js
@@ -4274,7 +4198,6 @@ function riTrickClass(t) {
     macdCfg: [12, 26, 9],
     bw: 8.5
   };
-  const SIKA_LEGACY_SNIPER_V7 = false;
   const S = Object.assign({}, DEFAULT_STATE, store.get());
   S.sniper = false;
   S.benjamin = true;
@@ -4909,7 +4832,6 @@ function riTrickClass(t) {
     S.sym = s;
     $("#sym").value = s;
     SMC_CACHE.k = "";
-    SMC_UI_KEY = "";
     save();
     load();
     renderMovers();
@@ -4923,7 +4845,6 @@ function riTrickClass(t) {
     $("#sym").value = S.sym;
     markTf();
     SMC_CACHE.k = "";
-    SMC_UI_KEY = "";
     save();
     renderMovers();
     if (innerWidth <= 1099) setDrawer(false);
@@ -5872,7 +5793,6 @@ Research context only — not a trade signal.`;
     if (S.smcCfg.sw !== sw || S.smcCfg.it !== it || S.smcCfg.eq !== eq) {
       S.smcCfg = { sw, it, eq };
       SMC_CACHE.k = "";
-      SMC_UI_KEY = "";
       save();
       render();
     }
@@ -5968,7 +5888,6 @@ Research context only — not a trade signal.`;
         prevLast = null;
         IC.k = "";
         SMC_CACHE.k = "";
-        SMC_UI_KEY = "";
         if (S.fp) applyResponsiveFpDefaults();
         else {
           V.fpFollow = true;
@@ -6000,7 +5919,6 @@ Research context only — not a trade signal.`;
       prevLast = null;
       IC.k = "";
       SMC_CACHE.k = "";
-      SMC_UI_KEY = "";
       loadOk = true;
       STALE = false;
       RT_D = 0;
@@ -6235,64 +6153,12 @@ Research context only — not a trade signal.`;
     render();
   }
   const SMC_LAYER_META = [["sw", "Swing BOS"], ["it", "Internal"], ["ob", "Order Blocks"], ["fvg", "FVGs"], ["eq", "EQH/EQL"], ["hl", "Strong/Weak"], ["pd", "Prem/Disc"]];
-  let SMC_CACHE = { k: "", ctx: null }, SMC_UI_KEY = "", smcDetailOpen = false;
-  function renderSmcLayerChips() {
-    const el = $("#smcLayers");
-    if (el) el.innerHTML = SMC_LAYER_META.map(([k, lbl]) => `<button class="smc-lbtn ${S.smcLayers[k] ? "on" : ""}" data-layer="${k}">${esc(lbl)}</button>`).join("") + `<span class="smc-pill" style="margin-left:auto">Sw${S.smcCfg.sw}/In${S.smcCfg.it}</span>`;
-  }
+  let SMC_CACHE = { k: "", ctx: null }, smcDetailOpen = false;
   function smcData() {
     if (!candles.length || !loadOk) return null;
     const f = candles[0], l = candles[candles.length - 1], smcKey = `${S.smcCfg.sw},${S.smcCfg.it},${S.smcCfg.eq}`, k = `${S.sym}|${S.tf}|${candles.length}|${f.t}|${l.t}|${l.h}|${l.l}|${l.c}|${smcKey}`;
     if (SMC_CACHE.k !== k) SMC_CACHE = { k, ctx: buildSmcContext(candles, S.smcCfg) };
     return SMC_CACHE.ctx;
-  }
-  function renderSmcUI(smc) {
-    if (!S.smc || !smc || !candles.length) return;
-    const px = candles[candles.length - 1].c, sw = smc.sw.latest, it = smc.it.latest, fvgs = smc.fvg.latest, eq = smc.eq.latest;
-    const swTxt = sw.trend === 1 ? "SWING ▲ BULL" : sw.trend === -1 ? "SWING ▼ BEAR" : "SWING · FLAT";
-    const itTxt = it.trend === 1 ? "INT ▲ BULL" : it.trend === -1 ? "INT ▼ BEAR" : "INT · FLAT";
-    let zoneTxt = "ZONE · RANGE", zoneCls = "smc-pill";
-    if (sw.top != null && sw.bot != null && sw.top > sw.bot) {
-      const zp = clamp((px - sw.bot) / (sw.top - sw.bot) * 100, 0, 100);
-      if (zp < 45) {
-        zoneTxt = `DISCOUNT ${zp.toFixed(0)}%`;
-        zoneCls = "smc-pill bull";
-      } else if (zp > 55) {
-        zoneTxt = `PREMIUM ${zp.toFixed(0)}%`;
-        zoneCls = "smc-pill bear";
-      } else {
-        zoneTxt = `EQ ${zp.toFixed(0)}%`;
-        zoneCls = "smc-pill gold";
-      }
-    }
-    const totalObs = it.obs.length + sw.obs.length, cntTxt = `OB ${totalObs} · FVG ${fvgs.length} · LIQ ${eq.pools.length}`;
-    const hitOb = [...it.obs].reverse().find((o) => px >= o.lo && px <= o.hi) || [...sw.obs].reverse().find((o) => px >= o.lo && px <= o.hi);
-    const hitFvg = [...fvgs].reverse().find((f) => px >= f.bot && px <= f.top);
-    const allEvs = [...smc.it.events, ...smc.sw.events].sort((a, b) => a.x1 - b.x1), lastEv = allEvs.length ? allEvs[allEvs.length - 1] : null;
-    const lastEvStr = lastEv ? `${lastEv.dir === 1 ? "▲" : "▼"} ${lastEv.kind} @ ${fp(lastEv.level)}` : "None yet";
-    let reaction = hitOb && hitFvg ? `Confluence: Inside ${hitOb.dir === 1 ? "Bull" : "Bear"} OB + FVG` : hitOb ? `Tapping ${hitOb.dir === 1 ? "Bull" : "Bear"} OB` : hitFvg ? `Filling ${hitFvg.dir === 1 ? "Bull" : "Bear"} FVG` : eq.sweptDir === 1 ? "Swept EQL & reclaimed" : eq.sweptDir === -1 ? "Swept EQH & rejected" : "Scanning nearest OB / FVG / Pool.";
-    const diagHtml = `<b>Last Break:</b> ${esc(lastEvStr)} · ${esc(reaction)}`;
-    let detailHtml = "";
-    if (smcDetailOpen) {
-      const fmtOb = (o) => `<div class="${o.dir === 1 ? "up" : "dn"}">${o.dir === 1 ? "▲ Bull" : "▼ Bear"} ${o.lbl || "OB"}: ${fp(o.lo)} – ${fp(o.hi)}</div>`;
-      const obRows = [...sw.obs.slice(-2).map((o) => ({ ...o, lbl: "SW OB" })), ...it.obs.slice(-4).map((o) => ({ ...o, lbl: "OB" }))].reverse().map(fmtOb).join("") || '<div class="mut">No open OBs</div>';
-      const fvgRows = fvgs.slice(-4).reverse().map((f) => `<div style="color:${f.dir === 1 ? C.up : C.smc}">${f.dir === 1 ? "▲ Bull" : "▼ Bear"} FVG: ${fp(f.bot)} – ${fp(f.top)}</div>`).join("") || '<div class="mut">No open FVGs</div>';
-      const eqRows = eq.pools.slice(-4).reverse().map((p) => `<div class="${p.dir === 1 ? "up" : "dn"}">${p.kind} Pool @ ${fp(p.level)}</div>`).join("") || '<div class="mut">No active pools</div>';
-      const rngHtml = sw.top != null && sw.bot != null ? `<div>High: <b class="dn">${fp(sw.top)}</b></div><div>EQ 50%: <b>${fp((sw.top + sw.bot) / 2)}</b></div><div>Low: <b class="up">${fp(sw.bot)}</b></div>` : '<div class="mut">Building swing range...</div>';
-      detailHtml = `<div class="smc-col"><h5>Swing Range (${zoneTxt})</h5>${rngHtml}</div><div class="smc-col"><h5>Order Blocks (${totalObs})</h5>${obRows}</div><div class="smc-col"><h5>Fair Value Gaps (${fvgs.length})</h5>${fvgRows}</div><div class="smc-col"><h5>Liquidity Pools (${eq.pools.length})</h5>${eqRows}</div>`;
-    }
-    const uiKey = [swTxt, itTxt, zoneTxt, cntTxt, diagHtml, smcDetailOpen, detailHtml].join("|");
-    if (uiKey === SMC_UI_KEY) return;
-    SMC_UI_KEY = uiKey;
-    $("#smcSwPill").textContent = swTxt;
-    $("#smcSwPill").className = "smc-pill " + (sw.trend === 1 ? "bull" : sw.trend === -1 ? "bear" : "");
-    $("#smcItPill").textContent = itTxt;
-    $("#smcItPill").className = "smc-pill " + (it.trend === 1 ? "bull" : it.trend === -1 ? "bear" : "");
-    $("#smcZonePill").textContent = zoneTxt;
-    $("#smcZonePill").className = zoneCls;
-    $("#smcCntPill").textContent = cntTxt;
-    $("#smcDiag").innerHTML = diagHtml;
-    $("#smcDetail").innerHTML = detailHtml;
   }
   function inkOn(col) {
     const m = /^#([0-9a-f]{6})$/i.exec(String(col).trim());
@@ -6303,141 +6169,6 @@ Research context only — not a trade signal.`;
     };
     const L = 0.2126 * lin(n >> 16) + 0.7152 * lin(n >> 8 & 255) + 0.0722 * lin(n & 255);
     return (L + 0.05) / 0.053 > 1.05 / (L + 0.05) ? "#0b0d10" : "#fff";
-  }
-  function zoneBox(x0, y0, w, h, rgb, a0, a1, edge, glow) {
-    if (S.theme !== "light") {
-      a0 *= 0.72;
-      a1 *= 0.7;
-      glow *= 0.45;
-    }
-    const gr = ctx.createLinearGradient(x0, 0, x0 + w, 0);
-    gr.addColorStop(0, `rgba(${rgb},${a0})`);
-    gr.addColorStop(1, `rgba(${rgb},${a1})`);
-    ctx.save();
-    ctx.shadowColor = `rgba(${rgb},${glow})`;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = gr;
-    rrect(x0, y0, w, h, 4);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = `rgba(${rgb},${edge})`;
-    ctx.fillRect(x0, y0 + 1, 2.5, Math.max(1, h - 2));
-    ctx.strokeStyle = `rgba(${rgb},${edge * 0.45})`;
-    ctx.lineWidth = 0.8;
-    rrect(x0 + 0.5, y0 + 0.5, Math.max(1, w - 1), Math.max(1, h - 1), 4);
-    ctx.stroke();
-  }
-  function drawSmcLayer(g, smc) {
-    if (!smc || !candles.length) return;
-    const { X, Y, i0, i1, L, T, pr, pB } = g, bw = S.bw, sw = smc.sw.latest, it = smc.it.latest, fvgs = smc.fvg.latest, eqPools = smc.eq.history, LSET = S.smcLayers;
-    ctx.save();
-    if (LSET.pd && sw.top != null && sw.bot != null && sw.top > sw.bot) {
-      const sTop = sw.top, sBot = sw.bot, mid = (sTop + sBot) / 2, xStart = clamp(X(Math.min(sw.topI, sw.botI)), L, pr - 30);
-      const yTop = Y(sTop), yBot = Y(sBot), yMid = Y(mid), yPremLo = Y(sTop - (sTop - sBot) * 0.25), yDiscHi = Y(sBot + (sTop - sBot) * 0.25);
-      {
-        const gp = ctx.createLinearGradient(0, yTop, 0, yPremLo);
-        gp.addColorStop(0, `rgba(239,68,68,${S.theme === "light" ? 0.2 : 0.12})`);
-        gp.addColorStop(1, "rgba(239,68,68,0)");
-        ctx.fillStyle = gp;
-        ctx.fillRect(xStart, yTop, pr - xStart, Math.max(0, yPremLo - yTop));
-      }
-      {
-        const gd = ctx.createLinearGradient(0, yBot, 0, yDiscHi);
-        gd.addColorStop(0, `rgba(16,185,129,${S.theme === "light" ? 0.2 : 0.12})`);
-        gd.addColorStop(1, "rgba(16,185,129,0)");
-        ctx.fillStyle = gd;
-        ctx.fillRect(xStart, yDiscHi, pr - xStart, Math.max(0, yBot - yDiscHi));
-      }
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = withAlpha(C.mut, 0.533);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(xStart, yMid);
-      ctx.lineTo(pr, yMid);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = C.mut;
-      ctx.font = "600 9.5px Inter,sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillText("PREMIUM", pr - 6, yTop + 10);
-      ctx.fillText("EQ 50%", pr - 6, yMid - 7);
-      ctx.fillText("DISCOUNT", pr - 6, yBot - 10);
-    }
-    if (LSET.fvg) {
-      ctx.font = "700 9px Inter,sans-serif";
-      ctx.textAlign = "left";
-      for (const f of fvgs.slice(-8)) {
-        const x0 = clamp(X(f.idx) - bw / 2, L, pr - 8), y0 = Y(f.top), y1 = Y(f.bot), h = Math.max(2, y1 - y0);
-        zoneBox(x0, y0, pr - x0, h, f.dir === 1 ? "16,185,129" : "169,156,240", 0.28, 0.05, 0.8, 0.35);
-        ctx.fillStyle = f.dir === 1 ? C.up : C.smc;
-        ctx.fillText("FVG", x0 + 4, (y0 + y1) / 2);
-      }
-    }
-    if (LSET.ob) {
-      ctx.font = "700 9px Inter,sans-serif";
-      ctx.textAlign = "left";
-      for (const o of [...it.obs.slice(-6).map((o2) => ({ ...o2, lbl: "OB" })), ...sw.obs.slice(-3).map((o2) => ({ ...o2, lbl: "SW OB" }))]) {
-        const x0 = clamp(X(o.idx) - bw / 2, L, pr - 8), y0 = Y(o.hi), y1 = Y(o.lo), h = Math.max(2, y1 - y0);
-        zoneBox(x0, y0, pr - x0, h, o.dir === 1 ? "59,130,246" : "239,68,68", o.lbl === "SW OB" ? 0.36 : 0.28, 0.05, o.lbl === "SW OB" ? 0.95 : 0.75, 0.4);
-        ctx.fillStyle = C.fgHi;
-        ctx.fillText(o.lbl, x0 + 4, (y0 + y1) / 2);
-      }
-    }
-    const drawEvents = (list, mode) => {
-      for (const e of list) {
-        if (e.x1 < i0 - 40 && e.x0 < i0 - 40) continue;
-        const x0 = Math.max(L, X(e.x0)), x1 = Math.min(pr, X(e.x1)), y = Y(e.level);
-        if (x1 < L || x0 > pr || y < T || y > pB) continue;
-        const isEq = mode === "eq", col = isEq ? e.kind === "EQH" ? C.dn : C.up : e.dir === 1 ? C.up : C.dn;
-        ctx.strokeStyle = col;
-        ctx.fillStyle = col;
-        ctx.lineWidth = mode === "swing" ? 1.7 : 1.05;
-        ctx.setLineDash(mode === "swing" ? [] : isEq ? [2, 3] : [5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x0, y);
-        ctx.lineTo(x1, y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.font = mode === "swing" ? "700 10.5px Inter,sans-serif" : "600 9.5px Inter,sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(e.kind, clamp((x0 + x1) / 2, L + 24, pr - 24), y + ((isEq ? e.kind === "EQH" : e.dir === 1) ? -8 : 9));
-      }
-    };
-    if (LSET.it) drawEvents(smc.it.events.slice(-14), "int");
-    if (LSET.sw) drawEvents(smc.sw.events.slice(-8), "swing");
-    if (LSET.eq) drawEvents(eqPools.slice(-8), "eq");
-    if (LSET.hl) {
-      ctx.font = "700 10px Inter,sans-serif";
-      ctx.setLineDash([]);
-      ctx.textAlign = "right";
-      if (sw.top != null) {
-        const y = Y(sw.top), x0 = Math.max(L, X(sw.topI));
-        if (y >= T && y <= pB) {
-          ctx.strokeStyle = C.dn;
-          ctx.fillStyle = C.dn;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.moveTo(x0, y);
-          ctx.lineTo(pr, y);
-          ctx.stroke();
-          ctx.fillText(sw.trend === -1 ? "Strong High" : "Weak High", pr - 6, y - 8);
-        }
-      }
-      if (sw.bot != null) {
-        const y = Y(sw.bot), x0 = Math.max(L, X(sw.botI));
-        if (y >= T && y <= pB) {
-          ctx.strokeStyle = C.up;
-          ctx.fillStyle = C.up;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.moveTo(x0, y);
-          ctx.lineTo(pr, y);
-          ctx.stroke();
-          ctx.fillText(sw.trend === 1 ? "Strong Low" : "Weak Low", pr - 6, y + 9);
-        }
-      }
-    }
-    ctx.restore();
   }
   const RI = {
     tab: "weather",
@@ -7231,7 +6962,6 @@ Research context only — not a trade signal.`;
     candles = Array.from(klinesMap.keys()).sort((a, b) => a - b).map((t) => klinesMap.get(t));
     IC.k = "";
     SMC_CACHE.k = "";
-    SMC_UI_KEY = "";
   }
   function rebuildFpBars() {
     const ld = meta.lotDecimals;
@@ -8126,7 +7856,6 @@ Research context only — not a trade signal.`;
       return;
     }
     SMC_CACHE.k = "";
-    SMC_UI_KEY = "";
     save();
     load();
     updateChatCtx();
@@ -9782,7 +9511,6 @@ Research context only — not a trade signal.`;
     else if (b.dataset.fplayer) S.fpLayers[b.dataset.fplayer] = !S.fpLayers[b.dataset.fplayer];
     renderLayerChips();
     save();
-    SMC_UI_KEY = "";
     updateCardsUI();
     requestPaint(true);
   });
