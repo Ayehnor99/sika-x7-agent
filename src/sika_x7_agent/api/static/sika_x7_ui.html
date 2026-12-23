@@ -15,7 +15,7 @@
 <html lang="en" data-theme="dark" data-scheme="tv">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>sika_x7 · v1.5 — SMC × Footprint Terminal</title>
   <link rel="icon" type="image/png" href="/assets/avatar.png" />
   <link rel="stylesheet" href="/assets/app.css" />
@@ -63,6 +63,7 @@
 </head>
 <body>
 <div class="app">
+  <div class="offline-banner" id="offlineBanner" role="status" hidden>Offline — showing last cached data</div>
   <!-- TOP HEADER -->
   <header class="topbar">
     <div class="brand">
@@ -94,7 +95,7 @@
     <div class="sym-box">
       <span class="led-wrap led-warn" id="symLed"><i class="led-core"></i><i class="led-halo"></i></span>
       <span class="dot" id="dot" hidden></span>
-      <input id="sym" list="syms" value="BTCUSDT" spellcheck="false" autocomplete="off" title="Type USD-M perpetual pair and press Enter" />
+      <input id="sym" list="syms" value="BTCUSDT" spellcheck="false" autocomplete="off" title="Type USD-M perpetual pair and press Enter" aria-label="Trading pair" />
       <datalist id="syms">
         <option value="BTCUSDT"></option><option value="ETHUSDT"></option><option value="SOLUSDT"></option><option value="BNBUSDT"></option>
         <option value="XRPUSDT"></option><option value="DOGEUSDT"></option><option value="SUIUSDT"></option><option value="WIFUSDT"></option>
@@ -109,13 +110,14 @@
 
     <div class="sp"></div>
     <div class="top-acts">
-      <button class="btn" id="bPanels" title="Focus mode: hide info cards (F)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg>
+      <button class="btn" id="bPanels" type="button" title="Focus mode: hide info cards (F)" aria-label="Focus mode: hide info cards" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg>
       </button>
       <button class="btn" id="bDock" title="Toggle right dock (D)">Dock</button>
+      <button class="btn" id="bDeckToggle" title="Show info cards" aria-controls="panelDeck" aria-expanded="false">Cards</button>
       <button class="btn" id="bMovers" title="Open Markets in the right dock">Movers</button>
-      <button class="btn" id="bApiKey" title="Set access key for this tab (session only)">Key</button>
-      <button class="btn" id="bSetup" title="Chart Indicators &amp; Footprint Parameters">&#9881;</button>
+      <button class="btn" id="bApiKey" title="Set API key for this tab (session only)">API key</button>
+      <button class="btn" id="bSetup" type="button" title="Chart Indicators &amp; Footprint Parameters" aria-label="Chart indicators and footprint parameters" aria-haspopup="dialog">&#9881;</button>
     </div>
   </header>
 
@@ -140,14 +142,18 @@
 
   <!-- 3-CARD PANEL DECK: PULSE | [SMC | FOOTPRINT] | blank ben-bar -->
   <div class="panel-deck" id="panelDeck">
+    <div class="deck-mobile-tabs" id="deckMobileTabs" role="tablist" aria-label="Info deck">
+      <button type="button" role="tab" data-deck-tab="pulse" class="on" aria-selected="true">Pulse</button>
+      <button type="button" role="tab" data-deck-tab="smc" aria-selected="false">SMC</button>
+      <button type="button" role="tab" data-deck-tab="media" aria-selected="false">Media</button>
+    </div>
     <!-- CARD 1: ORDER FLOW PULSE -->
     <section class="pulse-card on" id="pulseCard" aria-label="Order Flow Pulse">
       <div class="card-top">
         <span class="smc-tag">ORDER FLOW PULSE</span>
         <span class="smc-pill" id="pSpreadPill">Spread --</span>
         <span class="smc-pill" id="pFlowPill">Flow 0/s</span>
-        <span style="flex:1"></span>
-        <button class="btn" id="bOpenDom" style="padding:2px 9px;font-size:10px;border-radius:9px">Book</button>
+        <button class="btn" id="bOpenDom" style="padding:2px 9px;font-size:11px;border-radius:9px">Book</button>
       </div>
       <div class="pulse-kpis">
         <div class="pkpi"><span class="k">Bar Vol</span><span class="v" id="pkVol">--</span></div>
@@ -165,16 +171,16 @@
     <!-- CARD 2: INDIGENOUS SMC + INTEGRATED FOOTPRINT (Segmented Switcher) -->
     <div class="smc-bar mono" id="smcBar">
       <div class="card-top">
-        <div class="center-seg chart-type-switch" id="centerSeg" role="group" aria-label="Chart type">
-          <button data-ctab="candle" class="on" type="button">Candles</button>
-          <button data-ctab="fp" type="button"><span class="led-wrap" id="fpWarnLed" style="width:7px;height:7px;display:none"><i class="led-core" style="width:6px;height:6px"></i><i class="led-halo"></i></span>Footprint</button>
+        <div class="center-seg chart-type-switch" id="centerSeg" role="tablist" aria-label="Chart type">
+          <button data-ctab="candle" class="on" type="button" role="tab" aria-selected="true" tabindex="0">Candles</button>
+          <button data-ctab="fp" type="button" role="tab" aria-selected="false" tabindex="-1"><span class="led-wrap" id="fpWarnLed" style="width:7px;height:7px;display:none"><i class="led-core" style="width:6px;height:6px"></i><i class="led-halo"></i></span>Footprint</button>
         </div>
         <span class="smc-pill" id="cPill1">SWING -</span>
         <span class="smc-pill" id="cPill2">INT -</span>
         <span class="smc-pill" id="cPill3">ZONE -</span>
         <span class="smc-pill" id="cPill4">OB 0 · FVG 0</span>
         <span style="flex:1"></span>
-        <button class="btn" id="bDetail" style="padding:2px 9px;font-size:10px;border-radius:9px">Levels</button>
+        <button class="btn" id="bDetail" style="padding:2px 9px;font-size:11px;border-radius:9px">Levels</button>
       </div>
 
       <div class="smc-controls" id="smcControls">
@@ -318,7 +324,7 @@
           <button id="bFocusChart" type="button" title="Expand chart / restore cards (F)">&#x26F6;</button>
           <button id="fpLiveBtn" type="button" style="display:none" title="Live footprint follow">● LIVE</button>
         </div>
-        <button class="latest-pill" id="bLatest" type="button" hidden title="Jump to the latest bars">Latest</button>
+        <button class="latest-pill" id="bLatest" type="button" hidden title="Jump to the latest bars" aria-label="Jump to latest bars">Latest</button>
       </div>
     </div>
 
@@ -342,9 +348,10 @@
   <header class="sika-panel-head">
     <img class="sika-avatar" src="/assets/avatar.png" alt="btc_lord avatar" />
     <div class="sika-id">
-      <strong>btc_lord <span class="sika-ai-pill">TRADING BRODAMAN</span></strong>
+      <strong>btc_lord <span class="sika-ai-pill" title="Trading Brodaman"><span class="ai-long">TRADING </span>BRODAMAN</span></strong>
       <span class="sika-model" id="sikaChatModel">btc_lord</span>
     </div>
+    <button class="btn sika-info-btn" id="sikaInfoBtn" type="button" aria-label="Read-only note" aria-expanded="false" aria-controls="sikaPanelNote">i</button>
     <button class="btn" id="sikaVoiceBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Voice settings">Voice</button>
     <button class="btn" id="sikaChatClear" type="button" title="Clear conversation">Clear</button>
     <button class="btn" id="sikaChatClose" type="button" title="Close">&#10005;</button>
@@ -362,7 +369,7 @@
       <button class="btn sika-vtoggle" id="sikaAutoSpeak" type="button" aria-pressed="false" title="Speak every text reply automatically">Auto-Speak OFF</button>
     </div>
   </div>
-  <div class="sika-panel-note">Reads the chart symbol &amp; selected timeframe, the Core Watchlist, stored Judge verdicts and public news/fundamentals &middot; read-only, cannot place orders or change risk limits.</div>
+  <div class="sika-panel-note" id="sikaPanelNote">Reads the chart symbol &amp; selected timeframe, the Core Watchlist, stored Judge verdicts and public news/fundamentals &middot; read-only, cannot place orders or change risk limits.</div>
   <div class="sika-msgs" id="sikaChatMsgs" aria-live="polite"></div>
   <button class="sika-jump" id="sikaChatJump" type="button" hidden>Jump to latest</button>
   <div class="sika-suggest" id="sikaChatSuggest">
@@ -396,10 +403,10 @@
           <button class="ben-btn bv-refresh" id="benVidRefresh" type="button" title="Refresh this search" aria-label="Refresh search">↻</button>
         </div>
         <div class="bv-bar">
-          <div class="bv-tabs">
-            <button class="ben-btn on" type="button" data-feed="all">Desk</button>
-            <button class="ben-btn" type="button" data-feed="live">Live</button>
-            <button class="ben-btn" type="button" data-feed="brief">Briefs</button>
+          <div class="bv-tabs" role="tablist" aria-label="Video feed">
+            <button class="ben-btn on" type="button" role="tab" aria-selected="true" data-feed="all">Desk</button>
+            <button class="ben-btn" type="button" role="tab" aria-selected="false" data-feed="live">Live</button>
+            <button class="ben-btn" type="button" role="tab" aria-selected="false" data-feed="brief">Briefs</button>
             <button class="ben-btn" id="benVidFeedRefresh" type="button" title="Refresh the autonomous desk feed" aria-label="Refresh desk feed">↻</button>
           </div>
           <span class="bv-status" id="benVidStatus">Idle</span>
@@ -443,13 +450,13 @@
         <div class="bm-queue" id="benMusQueue"></div>
       </div>
         <div class="rd-pane" id="paneMovers" data-dock-pane="markets">
-          <input class="drawer-search" id="mvSearch" placeholder="Search pair (e.g. JELLY, SOL)…" />
+          <input class="drawer-search" id="mvSearch" placeholder="Search pair (e.g. JELLY, SOL)…" aria-label="Search markets" />
           <div id="mvList" style="display:flex;flex-direction:column;gap:3px;min-height:0;overflow-y:auto"></div>
         </div>
         <div class="rd-pane" id="paneDom" data-dock-pane="book">
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:0 4px;flex:none"><span>Price</span><span>Size / Cum</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);padding:0 4px;flex:none"><span>Price</span><span>Size / Cum</span></div>
           <div class="dom-list" id="domAsks"></div>
-          <div class="dom-mid"><span id="domLast">—</span><span id="domSpread" style="color:var(--mut);font-size:10px">—</span></div>
+          <div class="dom-mid"><span id="domLast">—</span><span id="domSpread" style="color:var(--mut);font-size:11px">—</span></div>
           <div class="dom-list" id="domBids"></div>
         </div>
         <div class="rd-pane" id="paneTape" data-dock-pane="tape" style="overflow-y:auto"></div>
@@ -460,7 +467,7 @@
   <!-- FLOATING PILL DOCK -->
   <div class="dock-wrap">
     <div class="dock">
-      <button id="tPulse" class="gold-btn" type="button" title="Toggle Order Flow Pulse card"><span class="lbl-full">PULSE</span><span class="lbl-short">PULSE</span></button>
+      <button id="tPulse" class="gold-btn" type="button" title="Toggle Order Flow Pulse card" aria-pressed="true"><span class="lbl-full">PULSE</span><span class="lbl-short">PULSE</span></button>
       <button id="tTa" type="button" title="TA Studio — candlestick chart only (hidden in Footprint)"><span class="lbl-full">TA</span><span class="lbl-short">TA</span></button>
       <button id="tRisk" type="button" title="Toggle RISK INTEL"><span class="lbl-full">RISK</span><span class="lbl-short">RISK</span></button>
       <button id="tSmc" class="smc-btn on" type="button" title="Toggle SMC card"><span class="lbl-full">SMC</span><span class="lbl-short">SMC</span></button>
@@ -474,9 +481,9 @@
 </div>
 
 <!-- UNIFIED SETUP MODAL -->
-<div class="modal-bg" id="setupModal">
+<div class="modal-bg" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
   <div class="sheet">
-    <div class="sheet-hd"><strong>Indicators &amp; Footprint Config</strong><button class="btn" id="bCloseSetup" type="button" style="padding:5px 12px">Done</button></div>
+    <div class="sheet-hd"><strong id="setupTitle">Indicators &amp; Footprint Config</strong><button class="btn" id="bCloseSetup" type="button" style="padding:5px 12px">Done</button></div>
     <div>
       <div class="sec-lbl">Price EMAs (Candlestick Mode)</div>
       <div style="display:flex;gap:7px">
@@ -523,9 +530,9 @@
         <input class="txt-in mono" id="speechAdminKey" type="password" placeholder="Admin key (for changing speech URL)" autocomplete="off" />
         <span class="mini-lbl" id="speechUrlStatus" style="margin:0;white-space:nowrap">Checking…</span>
       </div>
-      <div style="font-size:10px;color:var(--mut);margin-top:5px">Admin only. Blank uses the server-configured speech service.</div>
+      <div style="font-size:11px;color:var(--mut);margin-top:5px">Admin only. Blank uses the server-configured speech service.</div>
     </div>
-    <div style="font-size:10.5px;color:var(--mut);line-height:1.45">
+    <div style="font-size:11px;color:var(--mut);line-height:1.45">
       Keys: <b style="color:var(--fg-hi)">P</b> Footprint · <b style="color:var(--fg-hi)">W</b> Warm · <b style="color:var(--fg-hi)">F</b> Focus · <b style="color:var(--fg-hi)">[ / ]</b> Timeframe · Touch: 1-finger pan, 2-finger pinch zoom, tap row to inspect.
     </div>
   </div>
@@ -533,9 +540,9 @@
 
 <!-- SNIPER-V7 engine archived: /terminal/state polling, data-judge signal cards, Radar Config (Read-Only) and judgeModal are retired. -->
 
-<div class="modal-bg" id="keyModal">
+<div class="modal-bg" id="keyModal" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
   <div class="sheet">
-    <div class="sheet-hd"><strong>Access key (session only)</strong><button class="btn" id="bCloseKey" style="padding:4px 10px">Close</button></div>
+    <div class="sheet-hd"><strong id="keyTitle">Access key (session only)</strong><button class="btn" id="bCloseKey" style="padding:4px 10px">Close</button></div>
     <div><span class="mini-lbl">Access key</span><input class="txt-in mono" id="apiKeyInput" type="password" autocomplete="off" placeholder="Paste session API key" /></div>
     <div style="font-size:11px;color:var(--mut)">Kept in this tab only; never written to localStorage or disk. Sent only with this tab’s requests.</div>
     <div style="display:flex;gap:8px"><button class="pri-btn" id="bSaveKey">Use Key</button><button class="btn" id="bClearKey">Clear</button></div>
@@ -548,16 +555,23 @@
 </button>
 
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="srChart" class="sr-only" role="status" aria-live="polite"></div>
+<div class="modal-bg" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+  <div class="sheet shortcuts-sheet">
+    <div class="sheet-hd"><strong id="shortcutsTitle">Keyboard shortcuts</strong><button class="btn" id="bCloseShortcuts" type="button" aria-label="Close shortcuts">Close</button></div>
+    <div class="shortcut-grid" id="shortcutGrid"></div>
+  </div>
+</div>
 
 <div class="ta-flyout" id="taFlyout"></div>
-<div class="modal-bg" id="bkModal">
+<div class="modal-bg" id="bkModal" role="dialog" aria-modal="true" aria-labelledby="bkTitle">
   <div class="sheet">
-    <div class="sheet-hd"><strong>TA Booking Codes</strong><button class="btn" id="bCloseBk" style="padding:5px 12px">Close</button></div>
-    <div class="bk-tabs" id="bkTabs">
-      <button data-btab="share" class="on">Share</button>
-      <button data-btab="load">Load Code</button>
-      <button data-btab="recent">Recent</button>
+    <div class="sheet-hd"><strong id="bkTitle">TA Booking Codes</strong><button class="btn" id="bCloseBk" style="padding:5px 12px">Close</button></div>
+    <div class="bk-tabs" id="bkTabs" role="tablist" aria-label="Booking views">
+      <button data-btab="share" class="on" role="tab" aria-selected="true">Share</button>
+      <button data-btab="load" role="tab" aria-selected="false">Load Code</button>
+      <button data-btab="recent" role="tab" aria-selected="false">Recent</button>
     </div>
     <div id="bkPaneShare" style="display:flex;flex-direction:column;gap:10px">
       <div class="bk-meta" id="bkShareSummary"></div>
@@ -585,7 +599,7 @@
       <div class="bk-card" id="bkPreviewCard" style="display:none"></div>
     </div>
     <div id="bkPaneRecent" style="display:none;flex-direction:column;gap:6px">
-      <div style="display:flex;justify-content:space-between;align-items:center"><span class="sec-lbl" style="margin:0">Recent Bookings</span><button class="btn" id="bkRefreshRecent" style="padding:3px 9px;font-size:10px">Refresh</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><span class="sec-lbl" style="margin:0">Recent Bookings</span><button class="btn" id="bkRefreshRecent" style="padding:3px 9px;font-size:11px">Refresh</button></div>
       <div id="bkRecentList" style="display:flex;flex-direction:column;gap:5px;max-height:280px;overflow-y:auto"></div>
     </div>
   </div>
@@ -614,13 +628,13 @@
     <button class="ben-btn" id="benPickBg" type="button">Card image</button>
     <button class="ben-btn" id="benResetImg" type="button">Reset images</button>
   </div>
-  <div class="ben-note" style="font-size:9.5px">Drop any image on the card to replace btc_lord. Images stay in this browser (localStorage).</div>
+  <div class="ben-note" style="font-size:11px">Drop any image on the card to replace btc_lord. Images stay in this browser (localStorage).</div>
 </div>
 <input type="file" id="benBotFile" accept="image/*" hidden />
 <input type="file" id="benBgFile" accept="image/*" hidden />
 
 <!-- Post-quantum security status + X-Ray vault -->
-<div class="ben-pqc-sheet" id="benPqcSheet" role="dialog" aria-modal="false" aria-labelledby="benPqcTitle" hidden>
+<div class="ben-pqc-sheet" id="benPqcSheet" role="dialog" aria-modal="true" aria-labelledby="benPqcTitle" hidden>
   <div class="bpq-hd">
     <strong id="benPqcTitle">Post-Quantum Security</strong>
     <button class="ben-icon-btn" id="benPqcClose" type="button" aria-label="Close security panel">✕</button>

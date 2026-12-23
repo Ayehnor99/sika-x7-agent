@@ -111,6 +111,88 @@ YT_ID_RE = re.compile(
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _SAFE_THUMB_PREFIXES = ("https://i.ytimg.com/", "https://img.youtube.com/")
 
+_OEMBED_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+_MUSIC_BAD_RE = re.compile(
+    r"\b(symposium|conference|summit|sermon|lecture|webinar|keynote|panel discussion|"
+    r"press conference|congress|parliament|hearing|debate)\b",
+    re.IGNORECASE,
+)
+_MUSIC_INTENT_RE = re.compile(r"\b(music|song|songs|track|tracks|mix|playlist|beats|lofi|lo-fi|jazz|highlife|afrobeats|amapiano|gospel|instrumental|radio)\b", re.IGNORECASE)
+
+
+def _clean_display_text(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    out = value.replace("YouTube (Tavily)", "YouTube")
+    out = re.sub(r"\btavily\b", "web", out, flags=re.IGNORECASE)
+    out = out.replace("TAVILY", "WEB")
+    return out
+
+
+def _sanitize_payload(value: Any) -> Any:
+    if isinstance(value, str):
+        return _clean_display_text(value)
+    if isinstance(value, list):
+        return [_sanitize_payload(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _sanitize_payload(v) for k, v in value.items()}
+    return value
+
+
+def _oembed_video(vid: str) -> dict[str, Any] | None:
+    """No-key YouTube oEmbed check: verifies a public, embeddable 11-char video."""
+    if not _VIDEO_ID_RE.fullmatch(str(vid or "")):
+        return None
+    now = time.time()
+    hit = _OEMBED_CACHE.get(vid)
+    if hit and now - hit[0] < 24 * 3600:
+        return hit[1]
+    meta: dict[str, Any] | None = None
+    try:
+        r = _get_session().get(
+            "https://www.youtube.com/oembed",
+            params={"url": f"https://www.youtube.com/watch?v={vid}", "format": "json"},
+            timeout=6,
+        )
+        if r.status_code == 200:
+            j = r.json()
+            if isinstance(j, dict) and j.get("title"):
+                meta = {
+                    "title": _clean_title(str(j.get("title") or ""), 120),
+                    "ch": _clean_title(str(j.get("author_name") or "YouTube"), 80),
+                    "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                }
+    except Exception:  # noqa: BLE001
+        meta = None
+    _OEMBED_CACHE[vid] = (now, meta)
+    return meta
+
+
+def _is_music_result(item: dict[str, Any], query: str) -> bool:
+    title = str(item.get("title") or "")
+    ch = str(item.get("ch") or "")
+    if _MUSIC_BAD_RE.search(title) or _MUSIC_BAD_RE.search(ch):
+        return bool(_MUSIC_BAD_RE.search(query))
+    return True
+
+
+def sanitize_ui_payload(value: Any) -> Any:
+    """Public guard for API payloads: no provider/env names in display fields."""
+    return _sanitize_payload(value)
+
+
+def _normalize_cached_videos(videos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for v in videos:
+        if not isinstance(v, dict):
+            continue
+        item = dict(v)
+        item["ch"] = _clean_display_text(item.get("ch") or "YouTube")
+        if str(item.get("tag") or "").upper() in ("TAVILY", "WEB"):
+            item["tag"] = "WEB"
+        out.append(item)
+    return out
+
 _THREAD_LOCAL = threading.local()
 _DB_LOCK = threading.RLock()
 _LAST_DISCOVER = 0.0
@@ -210,6 +292,27 @@ def configure_video_pulse(
             YT_API_BASE = str(yt_api_base).rstrip("/")
         if tavily_api_base:
             TAVILY_API_BASE = str(tavily_api_base).rstrip("/")
+        try:
+            with _DB_LOCK:
+                _CONN.execute(
+                    "UPDATE yt_videos SET channel_title='YouTube' WHERE channel_title LIKE '%Tavily%'"
+                )
+                _CONN.execute("UPDATE yt_videos SET tag='WEB' WHERE tag='TAVILY'")
+                rows = _CONN.execute("SELECT q_key, payload_json FROM yt_query_cache").fetchall()
+                for q_key, payload_raw in rows:
+                    try:
+                        payload = json.loads(payload_raw)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    clean = _sanitize_payload(payload)
+                    if clean != payload:
+                        _CONN.execute(
+                            "UPDATE yt_query_cache SET payload_json=? WHERE q_key=?",
+                            (json.dumps(clean, separators=(",", ":"), ensure_ascii=False), q_key),
+                        )
+                _CONN.commit()
+        except Exception:  # noqa: BLE001
+            pass
         if db_path:
             new_path = str(db_path)
             if new_path != DB_PATH or new_path == ":memory:":
@@ -780,7 +883,17 @@ def search_tavily(
                 _save_videos(hyd)
                 tavily_videos = [_format_ui_video(v) for v in hyd]
         if not tavily_videos:
-            tavily_videos = list(raw_yt_map.values())
+            verified: list[dict] = []
+            for vid, item in raw_yt_map.items():
+                meta = _oembed_video(vid)
+                if not meta:
+                    continue
+                enriched = dict(item)
+                enriched["title"] = meta["title"] or enriched.get("title")
+                enriched["ch"] = meta["ch"] or "YouTube"
+                enriched["thumb"] = meta["thumb"] or enriched.get("thumb")
+                verified.append(enriched)
+            tavily_videos = verified
 
     return {
         "fired": True,
@@ -999,7 +1112,7 @@ def manual_search(
         "src": src,
         "cached": bool(yt_res.get("cached", False)),
         "yt_error": yt_res.get("error", ""),
-        "videos": merged_videos[:max_results],
+        "videos": _normalize_cached_videos(merged_videos[:max_results]),
         "tavily": tavily_res,
         "brief": _brief_from_search(tavily_res, full_q) if fire_tavily else None,
         "usage": get_yt_usage_today(),
@@ -1129,6 +1242,7 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
     q_clean = re.sub(r"\b(?:music|songs?)\s+please\b", "", q_clean, flags=re.I).strip(" .!?")
     q_clean = re.sub(r"\s+", " ", q_clean)[:120]
     q = q_clean or DEFAULT_MUSIC_QUERY
+    music_q = q if _MUSIC_INTENT_RE.search(q) else f"{q} music mix"
     q_key = f"music:{q.lower()}"
 
     with _DB_LOCK:
@@ -1141,6 +1255,7 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             cached = {}
         if isinstance(cached, dict) and cached.get("videos"):
+            cached = _sanitize_payload(cached)
             cached["cached"] = True
             cached["videos"] = cached["videos"][:max_results]
             cached["usage"] = get_yt_usage_today()
@@ -1155,7 +1270,7 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
                 "search",
                 {
                     "part": "snippet",
-                    "q": q,
+                    "q": music_q,
                     "type": "video",
                     "videoCategoryId": "10",
                     "videoEmbeddable": "true",
@@ -1184,15 +1299,22 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
         err = "youtube_search_cap_reached"
 
     if not videos and TAVILY_API_KEY:
-        tv = search_tavily(q, time_range="month", youtube_only=True)
+        tv = search_tavily(music_q, time_range="month", youtube_only=True)
         if tv.get("videos"):
             videos = []
-            for v in tv["videos"][:max_results]:
+            for v in tv["videos"]:
                 item = dict(v)
                 item["tag"] = "MUSIC"
+                item["ch"] = _clean_display_text(item.get("ch") or "YouTube")
+                if not _is_music_result(item, q):
+                    continue
+                if not _oembed_video(str(item.get("id") or "")):
+                    continue
                 videos.append(item)
-            src = "web"
-            err = ""
+                if len(videos) >= max_results:
+                    break
+            src = "web" if videos else "none"
+            err = "" if videos else (tv.get("error") or "web_search_failed")
         elif tv.get("error"):
             err = err or str(tv["error"])[:64]
 

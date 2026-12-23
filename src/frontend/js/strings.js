@@ -1,5 +1,21 @@
 // User-facing strings, formatters and HTML escaping (no DOM dependency).
 export const pad2 = n => String(n).padStart(2, '0');
+export const UI = {
+  highFragility: 'High fragility',
+  vol: 'Vol',
+  longLiq: 'Long liq',
+  shortLiq: 'Short liq',
+  colorsBlueOrange: 'Colors: Blue/Orange',
+  apiKey: 'API key',
+  search: 'Search',
+  sikaBrief: 'Sika brief',
+};
+// Pure pan math shared by pointer drag, inertia and wheel handlers.
+// Panning right (dx > 0) decreases the view offset so chart content moves right.
+export function panOffset(off, dx, barW) {
+  const bw = Number(barW) > 0 ? Number(barW) : 1;
+  return off - Number(dx || 0) / bw;
+}
 export const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 export function formatFullTime(ts, useUtc) {
     if (ts == null || !isFinite(ts)) return '—';
@@ -26,7 +42,15 @@ export function formatAxisTick(ts, prevTs, tfMs, useUtc) {
     }
     return `${pad2(h)}:${pad2(mi)}`;
   }
-export const fv = v => (v == null || isNaN(v)) ? '—' : Math.abs(v) >= 1e9 ? (v/1e9).toFixed(2)+'B' : Math.abs(v) >= 1e6 ? (v/1e6).toFixed(2)+'M' : Math.abs(v) >= 1e3 ? (v/1e3).toFixed(2)+'K' : (+v).toFixed(2);
+const _NF = new Map();
+export function intlNum(v, digits = 2) {
+  if (v == null || isNaN(v)) return '—';
+  const d = Math.max(0, Math.min(8, Number(digits) || 0));
+  let nf = _NF.get(d);
+  if (!nf) { nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true }); _NF.set(d, nf); }
+  return nf.format(Number(v));
+}
+export const fv = v => (v == null || isNaN(v)) ? '—' : Math.abs(v) >= 1e9 ? intlNum(v/1e9, 2)+'B' : Math.abs(v) >= 1e6 ? intlNum(v/1e6, 2)+'M' : Math.abs(v) >= 1e3 ? intlNum(v/1e3, 2)+'K' : intlNum(v, 2);
 export function esc(v) { return String(v ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 export const ERROR_TEXT = {
     'bad key': 'Invalid API key.',

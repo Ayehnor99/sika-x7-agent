@@ -1787,10 +1787,11 @@ def create_app(
             service.ledger.add_audit("third_eye_failed", {"error": type(e).__name__})
             raise HTTPException(status_code=502, detail="third_eye_failed") from e
 
-    # -- btc_lord media card: Video Pulse (YouTube + Tavily) + trading music -----
+    # -- btc_lord media card: Video Pulse (YouTube + web) + trading music -----
+    from sika_x7_agent.video_pulse_tool import sanitize_ui_payload as _sanitize_video_payload
     @app.get("/api/video/status", dependencies=[Depends(auth)])
     def video_status() -> dict:
-        return service.video_status()
+        return _sanitize_video_payload(service.video_status())
 
     @app.get("/api/video/feed", dependencies=[Depends(auth)])
     def video_feed(
@@ -1799,12 +1800,12 @@ def create_app(
     ) -> dict:
         if mode not in ("all", "live", "brief"):
             raise HTTPException(status_code=422, detail="unsupported_mode")
-        return service.video_feed(mode=mode, limit=limit)
+        return _sanitize_video_payload(service.video_feed(mode=mode, limit=limit))
 
     @app.post("/api/video/refresh", dependencies=[Depends(auth)])
     def video_refresh() -> dict:
         try:
-            return service.video_refresh()
+            return _sanitize_video_payload(service.video_refresh())
         except Exception as e:  # noqa: BLE001
             service.ledger.add_audit("video_refresh_failed", {"error": type(e).__name__})
             raise HTTPException(status_code=502, detail="video_refresh_failed") from e
@@ -1814,13 +1815,13 @@ def create_app(
         if not body.query and not body.coin:
             raise HTTPException(status_code=422, detail="query_required")
         try:
-            return service.video_search(
+            return _sanitize_video_payload(service.video_search(
                 body.query,
                 coin=body.coin,
                 fire_tavily=(body.fire_tavily or body.with_brief),
                 force_youtube=body.force_youtube,
                 max_results=body.max_results,
-            )
+            ))
         except Exception as e:  # noqa: BLE001
             service.ledger.add_audit("video_search_failed", {"error": type(e).__name__})
             raise HTTPException(status_code=502, detail="video_search_failed") from e
@@ -1828,7 +1829,7 @@ def create_app(
     @app.post("/api/video/music", dependencies=[Depends(auth)])
     def video_music(body: MusicSearchBody) -> dict:
         try:
-            return service.video_music(body.query, max_results=body.max_results)
+            return _sanitize_video_payload(service.video_music(body.query, max_results=body.max_results))
         except Exception as e:  # noqa: BLE001
             service.ledger.add_audit("video_music_failed", {"error": type(e).__name__})
             raise HTTPException(status_code=502, detail="video_music_failed") from e

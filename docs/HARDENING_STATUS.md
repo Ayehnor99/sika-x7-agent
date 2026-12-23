@@ -50,10 +50,19 @@ Source of truth: `docs/SIKA_X7_NEXT_GUIDE.md` + `AGENTS.md` (both saved in-repo 
 - [x] Single audio bus (`SikaAudioBus`): video/music/TTS/mic claim arbitration via YouTube postMessage; video iframe now includes `enablejsapi=1&origin=…`; chat adds Stop (AbortController), 4 suggestions + More, voice-settings popover, source chips, Retry, Jump to latest, `aria-live="polite"` and `visualViewport` keyboard inset
 
 ## Phase 4 — Phone, tablet & landscape
-- [ ] Pending
+- [x] Viewport meta `viewport-fit=cover`, removed `maximum-scale`/`user-scalable`; `touch-action: none` kept on `canvas#cv` at all widths (removed `pan-y` override)
+- [x] Portrait phone grid: compact header → chart (`min-height: 55dvh`, measured 58–59% of viewport) → Pulse | SMC | Media deck tabs → 48px toolbar; `#benBar` is a 56px now-playing bar; deck cards scroll inside a bounded sheet
+- [x] Landscape phones (`max-height: 500px`): one-row header, `min-height: 360px` chart (measured 92% of 844×390), deck hidden behind `#bDeckToggle` overlay; popovers/flyouts/menus (`tf-menu`, `ta-flyout`, `ben-pop`, PQC, voice settings) become scrollable bottom sheets on phones
+- [x] Touch targets: 44px minimum under `pointer: coarse` (dock, tabs, buttons, icon buttons, tf badge) and 24px with `pointer: fine`; hit padding expanded without growing compact icons
+- [x] Android pan/scroll performance: `panOffset()` direction fix (drag right moves candles right), rubber-band clamping + snap back, inertial fling (`startPanInertia`/`stopPanInertia`), directional wheel pan, cached stage geometry (no layout reads per frame), adaptive DPR (2.5/2), DOM telemetry throttled/offloaded while interacting, depth/tape DOM only built for the active dock tab, price flash capped at 3 Hz without forced reflow, chart indicator panes capped at 30% height (candles ≥70%)
+- [x] Mobile Copilot pane fill fix (removed layer override that collapsed `.sika-panel` height), form pinned to sheet bottom, hidden Stop control fixed (`.sika-stop[hidden]`)
 
 ## Phase 5 — WCAG 2.2 AA, accessibility, copy & panel states
-- [ ] Pending
+- [x] Light theme legend swatch (`--chip-swatch`) uses `var(--fg)`; `prefers-contrast: more` token override lives in the themes layer so it actually wins in light/warm/dark (`--mut` → `--fg`, `--line-control` strengthened); `forced-colors: active` borders/selected states added
+- [x] Semantics & keyboard: `tablist`/`tab` + `aria-selected` and roving tabindex (arrow/Home/End), `aria-pressed` on toggles, `aria-label` on icon buttons, dialogs have `role="dialog"`, `aria-modal="true"`, focus trap, Escape close and focus restore on Escape/close/backdrop; `#toast` is a status region; `#srChart` chart summary for screen readers; selectable/copyable prices and text; `?` opens the shortcuts dialog
+- [x] Formatting & language: `Intl.NumberFormat` helpers (`intlNum`, `riFmt`) used for user-visible numbers; explicit base-asset units on OI and liquidation quantities (`115.70K BTC`, `Liq (BTC)`), plain labels (`High fragility`, `Long liq`, `Short liq`, `Colors: Blue/Orange`, `API key`); UI strings centralized in `strings.js` (`UI`) and inline SVG `UI_ICONS` replace chrome emoji/Unicode icons
+- [x] Panel states: shared `setPanelState()` loading/empty/error/offline/ready + stale cache class; offline banner via `online`/`offline` events; video feed/search/brief loading-empty-error-offline states
+- [x] Copy hygiene: backend video payloads sanitized at API boundary (cached channels/tags/brief text), oEmbed-verified music fallback; zero vendor/env names in HTML, JS modules and built bundle
 
 ## Phase 6 — Backend hardening & contract reliability
 - [ ] Partially complete on `main` (pre-existing post-audit hardening):
@@ -274,5 +283,24 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - PQC sheet opens in-viewport (330×398); Flag shader reports `webgl`; EMA saved values migrated to `#f0b54a` / `#e48ad0` / `#cfd3da`; `SikaAudioBus` present
 - Screenshots: `/tmp/opencode/phase3/baseline/` (before) and `/tmp/opencode/phase3/final/` (after; not committed).
 
+## Phase 4–5 implementation notes & evidence
+
+- Files: `src/frontend/js/app.js`, `icons.js`, `media.js`, `risk.js`, `strings.js`, `ta.js`, `tokens.js`; `src/frontend/styles/components.css`, `layout.css`, `themes.css`; `src/sika_x7_agent/api/static/sika_x7_ui.html`; `src/sika_x7_agent/api/app.py`, `video_pulse_tool.py`, `tests/test_video_pulse.py`; `tests-js/phase4.test.mjs`; built `api/static/built/app.js` + `app.css`; docs.
+- Build (`ESBUILD_BIN=/usr/lib/code-oss/resources/app/extensions/node_modules/esbuild/bin/esbuild node scripts/build_frontend.mjs`): `app.js 434.1 KB · app.css 198.2 KB · 4 woff2`; built CSS keeps `@layer tokens, base, layout, components, themes;`.
+- Tests:
+  - `uv run pytest -o addopts='' -q --disable-warnings` → **325 passed**
+  - `node --test tests-js/*.test.mjs` → **16 passed** (adds `phase4.test.mjs` contracts for pan math, labels/Intl, mobile/Copilot layout, a11y/state/palette rules, phase 5 contrast/copy)
+  - `node --check src/frontend/js/*.js src/sika_x7_agent/api/static/built/app.js` → OK
+  - `uv run ruff check src/sika_x7_agent/api/app.py src/sika_x7_agent/video_pulse_tool.py tests/test_video_pulse.py` → All checks passed
+  - `uv run bandit -r src -ll -q` → exit 0
+  - `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → no leaks found
+- Headless Chromium CDP verification (`/tmp/opencode/phase4-5/verify.mjs`, JSON `/tmp/opencode/phase4-5/verify3.json`; screenshots `verify-*.png`):
+  - 1366×768 dark/light, 390×844 dark/light, 360×740 dark, 844×390 dark, 1920×1080 dark: 0 console errors, 0 CSP violations, 0 horizontal overflow, 0 visible `[hidden]` elements
+  - Chart height ratios: 1366×768 67%, 1920×1080 78%, phone 57–59%, 844×390 92%; toolbar 48px; desktop dock open overlap false
+  - Mobile Copilot: sheet fills viewport (`692px` at 390×844), messages flex to `421px`, form bottom `10px` inside sheet, input/send hit tests true, header/sheet no overflow, note toggles via `#sikaInfoBtn`, media tab `#benBar` 56px
+  - Offline event toggles banner + `is-offline`; `?` opens shortcuts dialog with focus on close; Escape closes; status/aria hooks present
+  - `prefers-contrast: more` computed: light `--mut #283056` = `--fg`, dark `--mut #c6c6c6` = `--fg`, buttons get 1px borders
+  - Footprint screenshots `/tmp/opencode/phase4-5/fp-1366.png`, `fp-390.png` show `Liq (BTC)` label; live OI renders `115.70K BTC`; mobile pulse card shows updated units.
+
 ## Next gate
-**STOP for owner review before Phase 4–5.**
+**STOP for owner review before Phase 6–7 completion.**

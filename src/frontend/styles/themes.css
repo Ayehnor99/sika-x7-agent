@@ -55,7 +55,7 @@
   --white: #ffffff;
   --black: #000000;
   --sky: #0284c7;
-  --chip-swatch: #c8cddd;
+  --chip-swatch: var(--fg);
   --raise: 7px 7px 16px rgba(167,177,201,.62), -7px -7px 16px rgba(255,255,255,.95), inset 1px 1px 0 rgba(255,255,255,.85);
   --raise-sm: 4px 4px 9px rgba(167,177,201,.62), -4px -4px 9px rgba(255,255,255,.95), inset 1px 1px 0 rgba(255,255,255,.85);
   --raise-xs: 3px 3px 7px rgba(167,177,201,.62), -3px -3px 7px rgba(255,255,255,.95);
@@ -148,4 +148,14 @@
   --sh-d: rgba(180,170,152,.60);
   --well: #eee9e0;
 }
+
+  @media (prefers-contrast: more) {
+    :root,
+    :root[data-theme="light"],
+    :root[data-theme="dark"][data-comfort="1"],
+    :root[data-theme="light"][data-comfort="1"] {
+      --mut: var(--fg);
+      --line-control: var(--fg);
+    }
+  }
 }

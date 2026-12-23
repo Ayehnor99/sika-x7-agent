@@ -641,3 +641,71 @@ def test_video_routes_never_return_raw_upstream_errors(monkeypatch):
         assert m.status_code == 200, m.text
         assert secret not in m.text and "key=" not in m.text
         assert "YOUTUBE_API_KEY" not in m.text and "TAVILY_API_KEY" not in m.text
+
+
+def test_sanitize_ui_payload_strips_provider_names_in_nested_fields():
+    raw = {
+        "src": "youtube_api+web",
+        "videos": [{"id": "GOODVID0001", "ch": "YouTube (Tavily)", "tag": "TAVILY"}],
+        "tavily": {"answer": "Tavily says the upgrade ships in Q2."},
+        "brief": {"headline": "Per Tavily, flows improved.", "points": ["tavily result"], "sources": []},
+    }
+    clean = vpt.sanitize_ui_payload(raw)
+    assert "YouTube (Tavily)" not in str(clean)
+    assert clean["videos"][0]["ch"] == "YouTube"
+    assert clean["videos"][0]["tag"].lower() == "web"
+    assert clean["tavily"]["answer"].startswith("web says")
+    assert "tavily" not in str(clean["brief"]).lower()
+    assert "Tavily" not in str(clean["brief"])
+
+
+def test_video_search_api_with_brief_returns_structured_payload_and_no_provider_leak(monkeypatch):
+    svc = build_service()
+    app = create_app(svc, api_key=API_KEY)
+    captured = {}
+
+    def fake_manual_search(query, coin=None, fire_tavily=False, force_youtube=False, max_results=6):
+        captured["fire_tavily"] = fire_tavily
+        return {
+            "ok": True,
+            "q": f"{coin or ''} {query}".strip(),
+            "coin": coin,
+            "src": "youtube_api+web",
+            "cached": False,
+            "yt_error": "",
+            "videos": [{
+                "id": "GOODVID0001", "title": "T", "ch": "YouTube (Tavily)",
+                "thumb": "https://i.ytimg.com/vi/GOODVID0001/hqdefault.jpg",
+                "age": "1h", "dur": "4:00", "views": 1, "live": False, "tag": "TAVILY",
+                "embed_url": "https://www.youtube-nocookie.com/embed/GOODVID0001?rel=0&modestbranding=1",
+                "watch_url": "https://www.youtube.com/watch?v=GOODVID0001",
+            }],
+            "tavily": {"ok": True, "answer": "Tavily says the upgrade ships in Q2.", "results": []},
+            "brief": {
+                "headline": "Upgrade ships in Q2.",
+                "points": ["First point", "Second point"],
+                "caveat": "Context only, not a trade signal.",
+                "sources": [{"title": "CoinDesk", "url": "https://www.coindesk.com/markets/btc", "domain": "coindesk.com"}],
+                "as_of": "2026-12-23T00:00:00Z",
+            },
+            "usage": vpt.get_yt_usage_today(),
+        }
+
+    monkeypatch.setattr(vpt, "manual_search", fake_manual_search)
+    with TestClient(app) as c:
+        sr = c.post(
+            "/api/video/search",
+            headers=auth_headers(),
+            json={"query": "quantum upgrade", "coin": "tao", "with_brief": True},
+        )
+        assert sr.status_code == 200
+        assert captured["fire_tavily"] is True
+        body = sr.json()
+        brief = body["brief"]
+        assert brief["headline"] == "Upgrade ships in Q2."
+        assert brief["points"] == ["First point", "Second point"]
+        assert brief["caveat"] and brief["as_of"].endswith("Z")
+        assert brief["sources"][0]["domain"] == "coindesk.com"
+        assert "YouTube (Tavily)" not in str(body)
+        assert "Tavily says" not in str(body)
+        assert body["videos"][0]["ch"] == "YouTube"
