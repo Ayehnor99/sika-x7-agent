@@ -1,0 +1,71 @@
+name: Bug report
+description: Report a reproducible defect in sika_x7
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Do not paste API keys, `.env` contents, private keys,
+        balances, or screenshots containing them.** Security issues go through SECURITY.md.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the defect and the expected behavior.
+      placeholder: The Footprint chart shows…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open http://127.0.0.1:8060
+        2. Select 4H and Footprint
+        3. Drag the chart…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Output of `git rev-parse --short HEAD` and the version shown in the UI.
+      placeholder: v1.5.0 · 1a2b3c4
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      multiple: true
+      options:
+        - Desktop Chromium
+        - Desktop Firefox
+        - Desktop Safari
+        - Android Chrome/Brave
+        - Android Termux (proot-distro Ubuntu)
+        - iOS Safari
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: viewport
+    attributes:
+      label: Viewport
+      placeholder: 1366x768, dark theme
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Console / CSP / screenshots
+      description: Paste sanitized browser console output or attach screenshots (no secrets).
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submit checks
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed keys, balances, paths, and private data from this report.
+          required: true

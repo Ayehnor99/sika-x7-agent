@@ -331,7 +331,7 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
 - **Accessibility/state polish:** `#sym`/inputs/tf badge touch targets padded to >=44px under coarse pointer (fine >=24px); no visible font under 11px; all 5 panel-state kinds have styling (`panel-state[data-kind=stale/empty/error/offline/loading]`); PQC has loading/empty/error/offline data states; chart/Copilot/music/risk/offline hooks added; icon set extended (`copy`, `fit`) and remaining chrome emoji/Unicode removed where JS icons apply.
 - **CI guard:** `.github/workflows/security.yml` now installs Node 24, runs `node scripts/check_frontend_globals.mjs` and `node --test tests-js/*.test.mjs` in `test-and-scan`, so missing module imports and the new contract tests run in CI.
 - **CodeQL fix:** `scripts/check_frontend_globals.mjs` now escapes every regex metacharacter (including backslash) via `escapeRegExp` when building the usage pattern; `tests-js/globals.test.mjs` covers missing vs imported exports plus `$`/metacharacter escaping.
-- **Android install docs:** added `docs/ANDROID_TERMUX_INSTALL.md` (Termux + `proot-distro` Ubuntu, Python 3.12 via `uv`, `~/.sika-x7/api_key`, `.env` from the working directory) and linked it from the README Quick Start. The guide records real CLI behavior: non-loopback binds are refused without `--allow-public` plus `SIKA_TLS_TERMINATED=1`/`--insecure-public`, generated keys rotate on every restart unless `SIKA_API_KEY` is set, and the runbook uses `SIKA_SEARXNG_URL` (with `SEARXNG_URL` accepted).
+- **Android install docs:** added `docs/TERMUX_INSTALL.md` (Termux + `proot-distro` Ubuntu, Python 3.12 via `uv`, `~/.sika-x7/api_key`, `.env` from the working directory) and linked it from the README Quick Start. The guide records real CLI behavior: non-loopback binds are refused without `--allow-public` plus `SIKA_TLS_TERMINATED=1`/`--insecure-public`, generated keys rotate on every restart unless `SIKA_API_KEY` is set, and the runbook uses `SIKA_SEARXNG_URL` (with `SEARXNG_URL` accepted).
 
 ### Evidence
 
@@ -351,5 +351,35 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - Build: `app.js 440.5 KB · app.css 205.6 KB · 4 woff2`; CSP hash stays valid (single pre-paint inline script unchanged).
 - Known external issue inherited from PR #8: YouTube Data API `search.list` still returns **403 PERMISSION_DENIED** for the configured key; verified web fallback remains healthy. No planner/brief backend changes were made in this batch.
 
+## Phase 6–7 release prep (2026-12-23)
+
+- **Git base note (carried forward):** `origin/main` was still `5a75ef5` and GitHub PRs **#8 and #9 remained OPEN** at the time this branch was prepared, so `chore/phase-6-7-release-prep` is stacked on PR #9 head `c8fe2d3` (which itself contains #8). Merge #8 → #9 → this PR in order; if `main` has moved, rebase before merging. This branch does not revert anything from #8/#9.
+- **Observability backend:** `RequestIDMiddleware` (outermost) reuses a sane inbound `X-Request-ID` or generates UUIDv4, echoes it on every response, and tags uvicorn/sanitized logs with `[rid=...]` (contextvar + filters in `error_safety.py`). Added `GET /healthz` → `{"status":"ok"}` and `GET /readyz` → booleans only (`market_data`, `ledger`, `pqc`; `503` when degraded — never paths, key ids, or secret values); legacy `/health` kept. Global `Exception` handler returns generic `{code, message}` `ERROR` with the request id — no `str(exception)` anywhere.
+- **Secret hygiene:** `_CREDENTIAL_URL_RE` redacts `scheme://user:pass@host` URLs and `_UNSAFE_DETAIL_RE` now rejects any `scheme://` in `detail`/`message`; `PqcService.available` exposed for `/readyz`.
+- **Upstream resilience:** new `http_resilience.py` `retrying_adapter` (GET-only, total=3, exponential backoff) mounted on `video_pulse_tool._get_session()` and `news_catalyst_tool.SESSION`; `BinancePublicClient` bounded retries (2 attempts, backoff, `Retry-After` clamped ≤2s, 429/5xx aware) for public GETs only — **trade POSTs stay single-shot by design**; `Judge.voice_script` timeout 30s, `judge`/`judge_detailed` 60s.
+- **Contract tests:** `tests/test_openapi_contract.py` asserts every frontend `/api/*` path exists in the OpenAPI schema, key response fields, and `{code,message}` error shape without exception/secret leakage; `tests/test_observability.py` covers healthz/readyz/request-id; `tests/test_upstream_resilience.py` covers retry/backoff/timeout behavior.
+- **CI:** `browser-smoke` job in `.github/workflows/security.yml` — `uv sync --frozen`, `playwright install --with-deps chromium`, axe-core **4.10.2** fetched from jsDelivr and SHA256-pinned (`b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3`), then `SIKA_BROWSER_TESTS=1 AXE_PATH=… uv run pytest -q tests/test_browser_matrix.py` (core matrix 360×740 / 844×390 / 1366×768 / 1920×1080 × dark/light, chart-height thresholds, 0 JS/CSP errors, 0 `/api/` failures, axe critical+serious = 0, throttled mobile CWV snapshot). Smoke server uses `build_service(rate_limit=10_000)` + a deterministic `BrowserClient` so tests never hit 429/502/422.
+- **Light-theme AA fixes (axe):** `--up #047857`, `--dn #b91c1c`, `--fp-cyan #155e75` in `themes.css` (≥4.5:1 on `#eff1f6`); dark/Warm untouched.
+- **Phase 7 OSS files:** `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml` + `config.yml`, `CHANGELOG.md` (Keep a Changelog; `1.5.0` section + Unreleased), `.editorconfig` (UTF-8/LF, 2-space JS/CSS/HTML, 4-space Python), `docs/TERMUX_INSTALL.md` (renamed from `ANDROID_TERMUX_INSTALL.md`, references updated).
+- **README:** `release-v1.5.0` badge, Health row (`/healthz`, `/readyz`), Phase 4–5 and 6–7 roadmap `[x]`, `CHANGELOG.md` link, and a lockfile note — **`package-lock.json` is intentionally absent** (owner environment has Node but no npm; do not hand-write it — run `npm install --package-lock-only` when npm exists).
+- **New dev dependencies (approved option):** `playwright` + `pytest-playwright` added via `uv add --dev` (uv.lock updated cleanly). No npm dependencies added.
+- **Screenshots:** replaced `docs/screenshots/{candles-dark,footprint-dark,risk-copilot}.png` with fresh 1440×900 captures — runtime-asserted `--well #0b0b0b` before and after capture, live snapshot stats, no toast, no API keys/balances/local paths (verified visually + by pixel probe: chart well `(11–17,11–17,11–17)`, dock panel `(25,25,25)` open in risk-copilot).
+
+### Evidence
+
+- **9-viewport × 3-theme matrix** (`/tmp/opencode/phase67/matrix9.mjs`, shots in `/tmp/opencode/phase67/final/`): **27 states, 0 problems** — 360×740, 390×844, 844×390, 768×1024, 1024×768, 1366×768, 1440×900, 1920×1080, 2560×1440 × dark/warm/light; 0 horizontal overflow, 0 fonts <11px, 0 coarse targets <44px, no clipped SMC pills, no PQC/bot overlap, 0 CSP violations; dark `--well #0b0b0b` / warm `#12100e` / light `#e6e9f1`; chart ratios 58% (360) → 83% (2560); `#benMusBack` present everywhere.
+- **Scheme + dock spot-check** (`/tmp/opencode/phase67/spotcheck.mjs`, shots `spot-*.png`): `tv` → `bn` → `bo` cycle verified via `data-scheme` + `#bCol` label (`TV` / `Binance` / `Colors: Blue/Orange`), Right Dock `openTab('copilot')`/`openTab('videos')`/`close()` — 0 overflow, 0 CSP/JS errors.
+- **Browser pytest:** `SIKA_BROWSER_TESTS=1 AXE_PATH=/tmp/opencode/axe.min.js uv run pytest -o addopts='' -q tests/test_browser_matrix.py` → **10 passed** (8 matrix + axe + CWV). CWV under 4× CPU + 150ms latency: LCP **3208ms**, CLS **0.079**, maxEvent **144ms**. axe 4.10.2: **0 critical/serious** violations in light 1366×768 (after the AA color fixes).
+- **Commands:**
+  - `uv run pytest -o addopts='' -q` → **359 passed, 10 skipped**
+  - `node --test tests-js/*.test.mjs` → **22 passed**
+  - `node scripts/check_frontend_globals.mjs` → frontend globals/imports OK
+  - `uv run ruff check tests/test_browser_matrix.py` → All checks passed (repo-wide: 69 pre-existing errors in files untouched by this branch — `ta_booking_plugin` 34, `news_catalyst_tool` 26, `third_eye` 4, `telegram_bot` 3, `risk_intel` 2 — verified identical on HEAD)
+  - `uv run bandit -r src -ll -q` → exit 0
+  - `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → no leaks
+  - Build: `app.js 440.5 KB · app.css 205.6 KB · 4 woff2`; CSP inline-script SHA-256 `'sha256-M2yRxA9WNqEGF26qVyftsgBt2y3x8VM8QuzOMw91FAo='` matches the served `Content-Security-Policy` header.
+  - Live server (restart, `SIKA_RATE_LIMIT_PER_MIN=10000` for capture runs only): `/healthz` 200 `{"status":"ok"}`, `/readyz` `{"status":"ready","checks":{"market_data":true,"ledger":true,"pqc":false}}`, inbound `X-Request-ID: inbound-rid-123456` echoed, `[rid=…]` in access logs, 401 body `{"detail":"bad key","code":"bad key","message":"Invalid API key."}` (no exception text).
+- Known external issues unchanged: YouTube Data API key still 403 PERMISSION_DENIED (web fallback healthy); no `package-lock.json` (no npm locally).
+
 ## Next gate
-**STOP for owner review before Phase 6–7 and v1.5.0 release.**
+**STOP for owner review — merge this PR, then tag `v1.5.0`.**
