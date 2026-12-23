@@ -36,6 +36,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from .http_resilience import retrying_adapter
+
 log = logging.getLogger("sika_video_pulse")
 
 # ========================
@@ -602,6 +604,7 @@ def _get_session() -> requests.Session:
     if sess is None:
         sess = requests.Session()
         sess.headers.update({"User-Agent": "sikaX7-VideoPulse/1.1"})
+        sess.mount("https://", retrying_adapter())
         _THREAD_LOCAL.session = sess
     return sess
 

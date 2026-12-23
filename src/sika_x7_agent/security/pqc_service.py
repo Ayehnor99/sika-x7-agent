@@ -338,6 +338,12 @@ class PqcService:
             )
         return self._keys[self._active_kid]
 
+    @property
+    def available(self) -> bool:
+        """True when the keyring initialised and an active key exists (no key material)."""
+        with self._lock:
+            return bool(self._available and self._active_kid in self._keys)
+
     def status(self, transport_mode: str, tls_group: str = "") -> dict[str, Any]:
         with self._lock:
             pub = (
