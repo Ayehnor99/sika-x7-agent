@@ -14,7 +14,9 @@ project uses [Semantic Versioning](https://semver.org/).
   `/data` for a mounted volume, `/healthz` healthcheck, CMD
   `sika-x7 serve --host 0.0.0.0 --port ${PORT:-8060} --allow-public` with
   `SIKA_TLS_TERMINATED=1`), `.dockerignore`, `railway.toml`, and `docs/DEPLOY.md` (Railway +
-  Render notes for 512 MB containers, required `SIKA_API_KEY` + `SIKA_ALLOWED_HOSTS`).
+  Render notes for 512 MB containers, required `SIKA_API_KEY` + `SIKA_ALLOWED_HOSTS` including
+  Railway's `healthcheck.railway.app` probe host, and `RAILWAY_RUN_UID=0` for root-owned
+  Railway `/data` volumes).
 
 ### Changed
 

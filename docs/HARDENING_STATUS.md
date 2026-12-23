@@ -401,11 +401,15 @@ adds `Dockerfile`, `.dockerignore`, `railway.toml`, `docs/DEPLOY.md` and the CHA
   additionally requires `SIKA_TLS_TERMINATED=1` (or `--insecure-public`). Image CMD:
   `sh -c "exec sika-x7 serve --host 0.0.0.0 --port ${PORT:-8060} --allow-public"` with
   `SIKA_TLS_TERMINATED=1` in ENV (Railway/Render terminate TLS at the edge).
-- **Deployment gotcha documented in `docs/DEPLOY.md`:** `TrustedHostMiddleware` defaults to
+- **Deployment gotchas documented in `docs/DEPLOY.md`:** `TrustedHostMiddleware` defaults to
   loopback hosts only — set `SIKA_API_KEY` and
-  `SIKA_ALLOWED_HOSTS=<app-domain>,127.0.0.1,localhost` or public traffic and health probes get
-  400. Railway volume mounts at `/data`; Render Free has no persistent disks (paid disk +
-  blueprint snippet documented).
+  `SIKA_ALLOWED_HOSTS=<app-domain>,healthcheck.railway.app,127.0.0.1,localhost` or public
+  traffic and health probes get 400 (Railway's healthcheck sends `Host:
+  healthcheck.railway.app`; omitting it makes Railway roll the deploy back). Railway volumes
+  mount `root:root`, so set `RAILWAY_RUN_UID=0` when mounting `/data` — otherwise the non-root
+  `app` user (uid 10001) hits `PermissionError` on SQLite DBs and the PQC keyring. Railway
+  volume mounts at `/data`; Render Free has no persistent disks (paid disk + blueprint snippet
+  documented). The 440 MB venv is disk footprint, not RAM.
 - **`.dockerignore`:** excludes `.env*`, `.git`, `tests/`, `docs/`, `scripts/`, `data/`, `.run/`,
   `sika_speech/`, DBs, PQC keys, caches; verified all 88 required tracked build inputs
   (`pyproject.toml`, `uv.lock`, `README.md`, `src/**`) survive the ignore list.

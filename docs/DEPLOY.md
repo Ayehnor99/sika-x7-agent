@@ -31,7 +31,8 @@ no Node build step in the container.
 | Variable | Why |
 |---|---|
 | `SIKA_API_KEY` | Shared API key for the dashboard/API. If unset, a key is generated on first boot and written to `SIKA_KEY_FILE` (`/data/api_key` with the volume mounted). |
-| `SIKA_ALLOWED_HOSTS` | Comma-separated `Host` allowlist (default is loopback only). Add the public platform host, e.g. `my-app.up.railway.app` (Railway) or `my-app.onrender.com` (Render), keeping `127.0.0.1,localhost` so platform health probes succeed. |
+| `SIKA_ALLOWED_HOSTS` | Comma-separated `Host` allowlist (default is loopback only). Include the public host **and the platform health-probe host**. On Railway add `healthcheck.railway.app` — the probe sends `Host: healthcheck.railway.app`; without it `TrustedHostMiddleware` returns 400 on `/healthz` and Railway rolls the deploy back. Render uses the service hostname. |
+| `RAILWAY_RUN_UID=0` | **Railway only, when a volume is mounted at `/data`.** Railway mounts volumes `root:root`, so the image's non-root `app` user (uid 10001) would get `PermissionError` writing SQLite DBs and the PQC keyring. Setting `RAILWAY_RUN_UID=0` runs the container as root so `/data` is writable (drop the volume instead if you prefer to stay non-root and accept ephemeral state). |
 | `SIKA_TLS_TERMINATED=1` | Already set in the image; the platform edge terminates TLS. `serve` refuses plaintext non-loopback otherwise. |
 | `PORT` | Injected by Railway/Render; the CMD binds `0.0.0.0:${PORT:-8060}`. |
 
@@ -45,10 +46,13 @@ Never commit `.env`; set values in the platform dashboard.
 
 1. New Project → Deploy from GitHub repo → Railway reads `railway.toml` (Dockerfile builder,
    healthcheck `/healthz`, restart on failure).
-2. Variables: set `SIKA_API_KEY`, `SIKA_ALLOWED_HOSTS=<your-service>.up.railway.app,127.0.0.1,localhost`
-   (add any custom domain too), and any optional provider keys.
+2. Variables: set `SIKA_API_KEY`,
+   `SIKA_ALLOWED_HOSTS=<your-service>.up.railway.app,healthcheck.railway.app,127.0.0.1,localhost`
+   (add any custom domain too), `RAILWAY_RUN_UID=0` when mounting the `/data` volume (see the
+   env table above), and any optional provider keys.
 3. Settings → Volumes → add a volume mounted at **`/data`** (persists SQLite DBs, PQC keyring,
-   generated API key across redeploys).
+   generated API key across redeploys). Remember `RAILWAY_RUN_UID=0` from step 2 — Railway
+   volumes are root-owned.
 4. Networking → Generate Domain, open it, enter the `SIKA_API_KEY` in the dashboard key sheet.
 5. Verify: `curl -fsS https://<your-service>.up.railway.app/healthz` → `{"status":"ok"}`.
 
@@ -103,5 +107,8 @@ curl -fsS http://127.0.0.1:8060/healthz
   the Playwright browser downloads.
 - The running server idles around ~250 MB RSS in this repo's test environment; keep an eye on
   memory after enabling heavy optional features (video pulse, voice, long chat histories).
+- The ~440 MB venv (measured in the simulated builder: `imageio-ffmpeg` 165 MB bundled ffmpeg,
+  pandas 82 MB, numpy 66 MB) is **uncompressed disk footprint, not RAM** — only imported modules
+  count against the 512 MB container limit at runtime.
 - SQLite WAL files live beside `SIKA_DB` inside `/data`; keep `/data` on the mounted volume so
   they survive restarts.
