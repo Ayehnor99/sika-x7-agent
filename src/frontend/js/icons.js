@@ -45,6 +45,8 @@ export const UI_ICONS = {
   search: S('<circle cx="10.8" cy="10.8" r="6.3"/><line x1="15.5" y1="15.5" x2="20" y2="20"/>'),
   cards: S('<rect x="4" y="5" width="7" height="6" rx="1.5"/><rect x="13" y="5" width="7" height="6" rx="1.5"/><rect x="4" y="13" width="16" height="6" rx="1.5"/>'),
   chevron: S('<polyline points="6 9 12 15 18 9"/>'),
+  copy: S('<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+  fit: S('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/>'),
 };
 export function iconMarkup(name) { return UI_ICONS[name] || ''; }
 export function setIcon(el, name, label) {

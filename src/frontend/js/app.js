@@ -286,8 +286,10 @@ function setEmpty(state, msg) {
   if (!el.firstChild) el.innerHTML = '<div class="sk">' + Array.from({ length: 30 }, (_, i) => `<i style="--h:${28 + Math.abs(Math.sin(i * 1.7)) * 56 | 0}%;--d:${i * 45}ms"></i>`).join('') + '</div><div class="ce-t"></div><div class="ce-s"></div><button class="btn" id="bRetry" type="button">Retry</button>';
   el.classList.toggle('on', !!state && !(state === 'loading' && candles.length) && !(state === 'error' && STALE));
   el.dataset.state = state || '';
-  el.querySelector('.ce-t').textContent = state === 'error' ? "Can't reach the btc_lord server" : 'Loading ' + S.sym + '…';
-  el.querySelector('.ce-s').textContent = state === 'error' ? (msg || 'Check that the backend is running, then retry.') : 'Fetching candles…';
+  const offline = state === 'offline' || (navigator.onLine === false && !!state);
+  const stale = state === 'stale';
+  el.querySelector('.ce-t').textContent = state === 'error' ? "Can't reach the btc_lord server" : offline ? 'Offline — showing last cached data' : stale ? 'Showing cached data — refreshing…' : 'Loading ' + S.sym + '…';
+  el.querySelector('.ce-s').textContent = state === 'error' ? (msg || 'Check that the backend is running, then retry.') : offline ? 'Reconnecting when the connection returns.' : 'Fetching candles…';
   el.querySelector('#bRetry').onclick = () => load();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && loadOk) paint(); });
@@ -306,6 +308,7 @@ const ft = (t, long) => {
 };
 const nice = (r, n) => { if (!r || !isFinite(r) || r <= 0) return 1; const raw = r / Math.max(1, n), m = Math.pow(10, Math.floor(Math.log10(raw))), x = raw / m; return (x < 1.5 ? 1 : x < 3 ? 2 : x < 7 ? 5 : 10) * m; };
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200); }
+const prettyText = (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 $('#bApiKey').onclick = () => showKeyModal();
 $('#bCloseKey').onclick = () => $('#keyModal').classList.remove('on');
 $('#keyModal').onclick = e => { if (e.target === $('#keyModal')) $('#keyModal').classList.remove('on'); };
@@ -343,7 +346,7 @@ function applyTheme() {
   if (mt) mt.content = g('--bg');
   const setLbl = (id, full, short) => { const el = $(id); if (!el) return; const f = el.querySelector('.lbl-full'), sh = el.querySelector('.lbl-short'); if (f) f.textContent = full; if (sh) sh.textContent = short; };
   setLbl('#bCol', SCHEMES[S.scheme], S.scheme.toUpperCase());
-  setLbl('#bTheme', S.theme === 'dark' ? '☾ Dark' : '☀ Light', '◐');
+  setLbl('#bTheme', S.theme === 'dark' ? 'Dark' : 'Light', S.theme === 'dark' ? 'Dark' : 'Light');
   const tzBtn = $('#bTz'); if (tzBtn) { tzBtn.textContent = S.tzMode === 'utc' ? 'UTC' : 'LOCAL'; tzBtn.classList.toggle('on', S.tzMode === 'utc'); }
   const bw = $('#bWarm'); if (bw) bw.classList.toggle('on', !!S.comfort);
   const bp = $('#bPanels'); if (bp) bp.classList.toggle('acc-on', !!S.hidePanels);
@@ -494,7 +497,7 @@ function setPanelState(el, state, message) {
     if (cur) cur.remove();
     return;
   }
-  const text = message || (state === 'loading' ? 'Loading…' : state === 'error' ? 'Unavailable right now.' : state === 'offline' ? 'Offline — reconnecting…' : 'Nothing here yet.');
+  const text = message || (state === 'loading' ? 'Loading…' : state === 'error' ? 'Unavailable right now.' : state === 'offline' ? 'Offline — reconnecting…' : state === 'stale' ? 'Showing stale data — refreshing…' : 'Nothing here yet.');
   if (el.dataset.state === kind && cur && cur.dataset.kind === kind && cur.textContent !== text) {
     cur.textContent = text;
   } else if (!cur || el.dataset.state !== kind) {
@@ -512,10 +515,18 @@ function syncOnlineState() {
   const off = navigator.onLine === false;
   document.documentElement.classList.toggle('is-offline', off);
   const b = $('#offlineBanner'); if (b) { b.hidden = !off; const t = $('#stext'); if (off && t) t.textContent = 'OFFLINE'; }
-  for (const sel of ['#paneMovers', '#paneDom', '#paneTape']) {
+  for (const sel of ['#paneMovers', '#paneDom', '#paneTape', '#sikaChatPanel', '#benMusPane', '#benVidPane', '#riskBody', '#benPqcRows', '#pulseCard', '#smcBar']) {
     const el = $(sel); if (!el) continue;
-    if (off) setPanelState(el, 'offline', 'Offline — reconnecting…');
-    else if (el.dataset.state === 'offline') setPanelState(el, 'loading', 'Reconnecting…');
+    if (off) {
+      el.dataset.panelState = 'offline';
+      if (sel === '#riskBody' && !el.querySelector('.risk-body-in') && !el.querySelector('#rxPos')) setPanelState(el, 'offline', 'Offline — reconnecting…');
+    } else if (el.dataset.panelState === 'offline') {
+      el.dataset.panelState = '';
+    }
+    if (sel === '#paneMovers' || sel === '#paneDom' || sel === '#paneTape') {
+      if (off) setPanelState(el, 'offline', 'Offline — reconnecting…');
+      else if (el.dataset.state === 'offline') setPanelState(el, 'loading', 'Reconnecting…');
+    }
   }
 }
 window.addEventListener('online', syncOnlineState);
@@ -525,11 +536,13 @@ function initChromeIcons() {
   const map = {
     bSetup: ['sliders', 'Chart indicators'], bPanels: ['cards', 'Focus mode'], bDeckToggle: ['cards', 'Show info cards'],
     benExpandBtn: ['expand', 'Open media dock'], benGear: ['gear', 'Adjust flag and bot'],
-    benVidRefresh: ['refresh', 'Refresh search'], benVidFeedRefresh: ['refresh', 'Refresh desk feed'],
+    bFit: ['fit', 'Reset view'], bFocusChart: ['expand', 'Expand chart'],
+    benVidRefresh: ['refresh', 'Refresh search'], benVidFeedRefresh: ['refresh', 'Refresh desk feed'], benVidCoinClear: ['close', 'Remove coin filter'],
     benMusPrev: ['prev', 'Previous track'], benMusNext: ['next', 'Next track'], benMusStop: ['stop', 'Stop music'],
+    benMusToggle: ['play', 'Play or pause'], taCloneBtn: ['copy', 'Duplicate drawing'],
     bCloseDrawer: ['close', 'Close dock'], benPqcClose: ['close', 'Close security panel'], sikaChatClose: ['close', 'Close Copilot'],
     bRiskClose: ['close', 'Close Risk Intel'], taBtnUndo: ['undo', 'Undo drawing'], taDelBtn: ['trash', 'Delete drawing'],
-    taLockBtn: ['lock', 'Lock drawing'],
+    taLockBtn: ['lock', 'Lock drawing'], deckSheetClose: ['close', 'Close info cards'],
   };
   for (const [id, [icon, label]] of Object.entries(map)) setIcon(document.getElementById(id), icon, label);
   document.querySelectorAll('button').forEach((b) => {
@@ -574,6 +587,17 @@ document.addEventListener('click', () => {
   if (o && document.contains(o) && typeof o.focus === 'function') { try { o.focus(); } catch {} }
 });
 const mobileMq = window.matchMedia('(max-width: 680px)');
+const compactDeckMq = window.matchMedia('(max-width: 999px)');
+const landscapePhoneMq = window.matchMedia('(max-height: 500px) and (orientation: landscape)');
+function compactDeckPortrait() { return compactDeckMq.matches && !landscapePhoneMq.matches; }
+function syncDeckSheetAria() {
+  const deck = $('#panelDeck'); if (!deck) return;
+  const open = document.documentElement.classList.contains('deck-sheet-open');
+  const tab = deck.dataset.mobileTab || 'pulse';
+  const tp = $('#tPulse'), ts = $('#tSmc');
+  if (tp) tp.setAttribute('aria-expanded', String(open && tab === 'pulse'));
+  if (ts) ts.setAttribute('aria-expanded', String(open && tab === 'smc'));
+}
 function setMobileDeckTab(tab) {
   const deck = $('#panelDeck'); if (!deck) return;
   const t = ['pulse', 'smc', 'media'].includes(tab) ? tab : 'pulse';
@@ -584,18 +608,31 @@ function setMobileDeckTab(tab) {
     b.setAttribute('aria-selected', String(on));
     b.tabIndex = on ? 0 : -1;
   });
+  syncDeckSheetAria();
+}
+function setDeckSheet(open, tab) {
+  const next = !!open && compactDeckPortrait();
+  if (tab) setMobileDeckTab(tab);
+  document.documentElement.classList.toggle('deck-sheet-open', next);
+  const btn = $('#deckSheetBg');
+  if (btn) btn.setAttribute('aria-hidden', String(!next));
+  if (next && S.hidePanels) { S.hidePanels = false; applyTheme(); }
+  syncDeckSheetAria();
 }
 setMobileDeckTab('pulse');
 $('#deckMobileTabs') && $('#deckMobileTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-deck-tab]'); if (b) setMobileDeckTab(b.dataset.deckTab);
 });
+$('#deckSheetClose') && ($('#deckSheetClose').onclick = () => setDeckSheet(false));
+$('#deckSheetBg') && $('#deckSheetBg').addEventListener('click', () => setDeckSheet(false));
 $('#bDeckToggle') && ($('#bDeckToggle').onclick = () => {
   const open = document.documentElement.classList.toggle('deck-mobile-open');
   $('#bDeckToggle').setAttribute('aria-expanded', String(open));
 });
+window.addEventListener('resize', () => { if (!compactDeckPortrait() && document.documentElement.classList.contains('deck-sheet-open')) setDeckSheet(false); }, { passive: true });
 $('#benBar') && $('#benBar').addEventListener('click', (e) => {
-  if (!mobileMq.matches || e.target.closest('button')) return;
-  if (globalThis.SikaDock) globalThis.SikaDock.openTab('videos');
+  if (!compactDeckMq.matches || landscapePhoneMq.matches || document.documentElement.classList.contains('deck-sheet-open') || e.target.closest('button')) return;
+  setDeckSheet(true, 'media');
 });
 
 // Dialog focus trap, Escape restore and the shortcuts sheet.
@@ -630,6 +667,7 @@ $('#sikaInfoBtn') && ($('#sikaInfoBtn').onclick = () => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (document.documentElement.classList.contains('deck-sheet-open')) { setDeckSheet(false); return; }
     const m = $('#shortcutsModal');
     if (m && m.classList.contains('on')) { closeShortcuts(); return; }
     const d = activeDialog();
@@ -1060,7 +1098,8 @@ $('#drawerTabs') && $('#drawerTabs').addEventListener('click', e => {
     }
   });
 })();
-window.addEventListener('resize', () => { applyDockSheetSize(); }, { passive: true });
+window.addEventListener('resize', () => { applyDockSheetSize(); measureCvRect(); }, { passive: true });
+window.addEventListener('scroll', measureCvRect, { passive: true, capture: true });
 globalThis.SikaDock = {
   openTab(tab) { const t = normDockTab(tab); if (t === 'copilot') openChat(); else setDockTab(t); },
   close() { closeDock(); },
@@ -1776,7 +1815,6 @@ function riWeatherStatus(d) {
   return { key: 'unknown', label: '--', short: '--', cls: '', raw, title: 'Risk Intel · waiting for 4H market weather · context only' };
 }
 function riApplyWeatherStatus(d) {
-  const pretty = (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   if (d === undefined) d = RI.cache.weather;
   const st = riWeatherStatus(d);
   const pill = $('#riStatusPill'), txt = $('#riStatusText'), dot = $('#riStatusDot');
@@ -2208,6 +2246,8 @@ function riThirdEyeHtml(d) {
 }
 function riskPaint() {
   if (!S.risk) return;
+  const riskBodyState = !navigator.onLine ? 'offline' : RI.loading[RI.tab] ? 'loading' : RI.error[RI.tab] ? 'error' : RI.cache[RI.tab] ? (STALE ? 'stale' : 'ready') : 'empty';
+  const rb = $('#riskBody'); if (rb) rb.dataset.panelState = riskBodyState;
   riTabsSync();
   riHeadlineSync();
   if (RI.tab === 'xray') return;
@@ -2397,7 +2437,7 @@ function syncHealthLeds(overrideState, overrideMsg, lat) {
   if (!pill || !st) return;
   if (overrideState === 'reconnecting' || overrideState === 'error' || invBad) {
     setLed(pill, 'led-alert'); setLed(symLed, 'led-alert');
-    st.textContent = invBad ? 'INV ERR' : pretty(overrideMsg || 'OFFLINE');
+    st.textContent = invBad ? 'INV ERR' : prettyText(overrideMsg || 'OFFLINE');
   } else if (overrideState === 'loading' || hasWarn) {
     setLed(pill, 'led-warn'); setLed(symLed, 'led-warn');
     st.textContent = overrideState === 'loading' ? 'SYNCING' : (h.gapEvents > 0 ? `GAP ${h.gapEvents}` : (h.rateLimited ? '429 PARTIAL' : 'DEGRADED'));
@@ -2626,7 +2666,7 @@ function fpApplyLiq(data) {
   tape.unshift({ kind: 'liq', t: ts, p: price, q: qty, n: price * qty, s: side });
   if (tape.length > 80) tape.length = 80;
   renderTapeUI();
-  flashLiqRail();
+  if (!isInteracting()) flashLiqRail();
   meta.health.lastMsgMs = Date.now();
 }
 function computeAutoStep(force = false) {
@@ -2828,6 +2868,8 @@ function updateMetaUI() {
   const pf = $('#pFlowPill'); if (pf) pf.textContent = `Flow ${intlNum(meta.tps || 0, 1)}/s`;
 }
 function updateCardsUI() {
+  const cardState = !loadOk ? 'loading' : STALE ? 'stale' : navigator.onLine === false ? 'offline' : 'ready';
+  for (const id of ['#pulseCard', '#smcBar']) { const el = $(id); if (el) el.dataset.panelState = cardState; }
   const curFp = fpBars[fpBars.length - 1];
   if (curFp) {
     const set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
@@ -3439,7 +3481,7 @@ function drawCandlesticks(g) {
     + `<span class="ind-fig" title="Bar volume vs previous bar${rvol != null ? ' · ' + intlNum(rvol, 2) + 'x 20-bar average' : ''}"><span class="fig-k">VOL</span> <b>${fv(volNow)}</b> <b class="${volDir >= 0 ? 'up' : 'dn'}">${figArrow(volDir)}</b>${rvol != null ? `<span class="fig-k">×${intlNum(rvol, 1)}</span>` : ''}</span>`
     + `<span class="ind-fig" title="MACD histogram ${fmtFig(histNow)} · line ${fmtFig(macdLineNow)} · signal ${fmtFig(macdSigNow)}"><span class="fig-k">MACD</span> <b>${fmtFig(histNow)}</b> <b class="${macdDir >= 0 ? 'up' : 'dn'}">${figArrow(macdDir)}</b></span>`;
   const lg = `<span>O <b>${fp(lc.o)}</b> H <b>${fp(lc.h)}</b> L <b>${fp(lc.l)}</b> C <b>${fp(lc.c)}</b> <b class="${chg >= 0 ? 'up' : 'dn'}">${(chg >= 0 ? '+' : '') + intlNum(chg, 2)}%</b></span>` + figs;
-  if (lg !== lastLg) { const el = $('#lg'); if (el) el.innerHTML = lg; lastLg = lg; }
+  if (!isInteracting() && lg !== lastLg) { const el = $('#lg'); if (el) el.innerHTML = lg; lastLg = lg; }
 }
 function fpCenterX(i, g) {
   const rightX = g.pr - (S.fpLayers.vp && g.vm.vpW > 0 ? g.vm.vpW + 6 : 6);
@@ -3808,7 +3850,7 @@ function drawFootprint(g) {
   }
   if (lPrice > 0) {
     const ly = clamp(Y(lPrice), T + 10, pB - 10), col = lastB.c >= lastB.o ? C.up : C.dn;
-    ctx.save(); ctx.fillStyle = col; if (!C.isLight && window.innerWidth > 680 && !drag && !pinch) { ctx.shadowColor = col; ctx.shadowBlur = 7; }
+    ctx.save(); ctx.fillStyle = col; if (!C.isLight && window.innerWidth > 680 && !isInteracting()) { ctx.shadowColor = col; ctx.shadowBlur = 7; }
     rrect(pr + 2, ly - 10, R - 5, 20, 8); ctx.fill(); ctx.restore();
     ctx.fillStyle = inkOn(col); ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(fp(lPrice), pr + (R - 1) * 0.5, ly + 0.5);
@@ -3895,7 +3937,7 @@ function drawFootprint(g) {
   const dp = (hbD != null && hb.v > 0) ? (hbD / hb.v) * 100 : null;
   const lg = `<span>O <b>${fp(hb.o)}</b> H <b>${fp(hb.h)}</b> L <b>${fp(hb.l)}</b> C <b>${fp(hb.c)}</b></span>`
     + `<span>V <b>${fv(hb.v)}</b> · Δ <b class="${hbD == null ? '' : hbD >= 0 ? 'up' : 'dn'}">${hbD == null ? '—' : (hbD >= 0 ? '+' : '') + fv(hbD)}</b> (${dp == null ? '—' : (dp >= 0 ? '+' : '') + intlNum(dp, 1) + '%'})</span>`;
-  if (lg !== lastLg) { const el = $('#lg'); if (el) el.innerHTML = lg; lastLg = lg; }
+  if (!isInteracting() && lg !== lastLg) { const el = $('#lg'); if (el) el.innerHTML = lg; lastLg = lg; }
   if (animMore) requestPaint(false);
 }
 function findFpBarAtX(x, g) {
@@ -3967,7 +4009,9 @@ function renderInspectHud(x, y, isTouchPin) {
 // ---------------- Unified pointer + 2-finger pinch ----------------
 const ptr = new Map();
 let drag = null, pinch = null, down = null, lastTap = null, taOwnsDrag = false, panAnim = 0;
-const posOf = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+let cvRect = null;
+function measureCvRect() { try { cvRect = cv.getBoundingClientRect(); } catch { cvRect = null; } }
+const posOf = e => { const r = cvRect || cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 function panBounds() {
   return S.fp
     ? { min: -3, max: Math.max(10, fpBars.length), barW: Math.max(18, S.fpBarW) }
@@ -4019,6 +4063,7 @@ function startPanInertia(vpx) {
 }
 cv.addEventListener('pointerdown', e => {
   stopPanInertia();
+  measureCvRect();
   cv.setPointerCapture(e.pointerId);
   const p = posOf(e), g = layout();
   if (S.fp) V.fpUserAt = Date.now();
@@ -4143,6 +4188,7 @@ const chartWrapEl = $('#chartWrap') || cv;
 const stageRO = new ResizeObserver(() => {
   lastLg = ''; lastFcBottom = '';
   measureStage();
+  measureCvRect();
   requestPaint(true);
 });
 stageRO.observe(chartWrapEl);
@@ -4252,12 +4298,28 @@ $('#centerSeg') && $('#centerSeg').addEventListener('click', e => {
   if (b.dataset.ctab === 'candle') { if (S.fp) setMasterFootprint(false); return; }
 });
 $('#tPulse') && ($('#tPulse').onclick = () => {
+  if (compactDeckPortrait()) {
+    const deck = $('#panelDeck');
+    const open = document.documentElement.classList.contains('deck-sheet-open') && deck && deck.dataset.mobileTab === 'pulse';
+    if (!open) { S.hidePanels = false; S.showPulse = true; applyTheme(); setDeckSheet(true, 'pulse'); }
+    else setDeckSheet(false);
+    sendDemand();
+    return;
+  }
   if (S.hidePanels) { S.hidePanels = false; S.showPulse = true; }
   else S.showPulse = !S.showPulse;
   applyTheme(); sendDemand();
 });
 $('#tSmc') && ($('#tSmc').onclick = () => {
   S.taOn = false;
+  if (compactDeckPortrait()) {
+    const deck = $('#panelDeck');
+    const open = document.documentElement.classList.contains('deck-sheet-open') && deck && deck.dataset.mobileTab === 'smc';
+    if (!open) { S.hidePanels = false; S.showCenter = true; S.centerTab = 'smc'; S.smc = true; applyTheme(); setDeckSheet(true, 'smc'); }
+    else setDeckSheet(false);
+    updateCardsUI(); requestPaint(true);
+    return;
+  }
   if (S.hidePanels) { S.hidePanels = false; S.showCenter = true; S.centerTab = 'smc'; }
   else if (S.showCenter && S.centerTab === 'smc' && !S.fp) S.showCenter = false;
   else { S.showCenter = true; S.centerTab = 'smc'; }

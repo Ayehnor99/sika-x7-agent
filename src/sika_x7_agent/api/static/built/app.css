@@ -1979,13 +1979,18 @@
         var(--ca),
         transparent);
   }
-  @media (min-width: 1100px) {
+  @media (min-width: 1000px) {
     .panel-deck {
       display: grid;
       grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.9fr) minmax(210px, 0.75fr);
+      grid-template-rows: minmax(0, 1fr);
       align-items: stretch;
       gap: 12px;
+      height: 125px;
+      min-height: 125px;
+      max-height: 125px;
       padding: 5px var(--gutter) 0;
+      overflow: hidden;
     }
     .panel-deck.no-pulse,
     .panel-deck:has(> .pulse-card:not(.on)) {
@@ -1995,9 +2000,9 @@
     .panel-deck > .smc-bar.on,
     .panel-deck > .ben-bar {
       display: flex;
-      height: auto;
-      min-height: 120px;
-      max-height: none;
+      height: 100%;
+      min-height: 0;
+      max-height: 100%;
       align-self: stretch;
       overflow: hidden;
     }
@@ -2037,6 +2042,14 @@
     }
     .panel-deck > .smc-bar > .card-top {
       grid-area: top;
+      gap: 3px;
+    }
+    .panel-deck > .smc-bar .smc-pill {
+      flex: 0 0 auto;
+      max-width: none;
+    }
+    .panel-deck > .smc-bar #centerSeg button {
+      padding: 3px 4px;
     }
     .panel-deck > .smc-bar > .smc-controls {
       grid-area: controls;
@@ -2070,7 +2083,14 @@
       box-shadow: var(--raise), var(--sh);
     }
   }
-  @media (max-width: 1099px) {
+  @media (min-width: 1000px) and (max-width: 1099px) {
+    .panel-deck {
+      height: 116px;
+      min-height: 116px;
+      max-height: 116px;
+    }
+  }
+  @media (max-width: 999px) {
     .panel-deck {
       display: flex;
       flex-direction: column;
@@ -2444,7 +2464,7 @@
       display: none;
     }
   }
-  @media (min-width: 1100px) {
+  @media (min-width: 1000px) {
     #smcBar .smc-layers {
       flex-wrap: nowrap;
     }
@@ -3030,6 +3050,19 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+  }
+  #benMusPane .bm-player-h {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 700 11px var(--sans);
+    color: var(--fg-hi);
+    flex: none;
+    min-width: 0;
+  }
+  #benMusPane .bm-player-h span {
+    color: var(--mut);
+    font-weight: 600;
   }
   #benMusPane .bm-now-t {
     font: 700 11px/1.35 var(--sans);
@@ -4707,6 +4740,10 @@
   }
   .chart-empty[data-state=loading] .btn {
     display: none;
+  }
+  .chart-empty[data-state=offline] .ce-t,
+  .chart-empty[data-state=stale] .ce-t {
+    color: var(--gold);
   }
   html.is-stale #px {
     opacity: .55;
@@ -8046,8 +8083,8 @@
   .ben-brand-stack {
     position: absolute;
     left: 12px;
-    top: 50%;
-    transform: translateY(-50%);
+    top: auto;
+    bottom: 8px;
     z-index: 4;
     display: flex;
     flex-direction: column;
@@ -8055,6 +8092,12 @@
     gap: 5px;
     max-width: 56%;
     pointer-events: none;
+  }
+  #benBar #benPqcBtn {
+    position: absolute;
+    left: 8px;
+    top: 6px;
+    z-index: 13;
   }
   .ben-w-sika {
     display: inline-flex;
@@ -8497,6 +8540,15 @@
     color: var(--mut);
     line-height: 1.4;
   }
+  .bpq-note[data-kind=error] {
+    color: var(--dn-text, var(--dn));
+  }
+  .bpq-note[data-kind=offline] {
+    color: var(--gold);
+  }
+  .bpq-note[data-kind=loading] {
+    color: var(--fg);
+  }
   @media (pointer: coarse) {
     .ben-pqc-pill {
       min-height: 32px;
@@ -8924,6 +8976,10 @@
   .deck-mobile-tabs {
     display: none;
   }
+  .deck-sheet-close,
+  .deck-sheet-bg {
+    display: none;
+  }
   #bDeckToggle {
     display: none;
   }
@@ -8945,7 +9001,13 @@
     .tf-menu button,
     .ben-pqc-pill,
     .bv-brief-more,
-    .sika-more {
+    .sika-more,
+    #sym,
+    .txt-in,
+    .ben-in,
+    .rx-in,
+    .tf-badge,
+    .tz-btn {
       min-height: 44px;
       min-width: 44px;
     }
@@ -8969,9 +9031,18 @@
     .ta-btn,
     .risk-tab,
     .drawer-tabs button,
-    button {
+    button,
+    .tf-badge,
+    .tz-btn {
       min-height: 24px;
       min-width: 24px;
+    }
+    #sym,
+    .txt-in,
+    .ben-in,
+    .rx-in,
+    .drawer-search {
+      min-height: 24px;
     }
   }
   @media (max-width: 680px) {
@@ -9074,12 +9145,10 @@
     }
     .workspace {
       min-height: 55dvh;
-      max-height: 500px;
       padding: 4px var(--gutter) 4px;
     }
     .chart-area {
       min-height: 55dvh;
-      max-height: 500px;
     }
     .panel-deck {
       display: flex;
@@ -9200,7 +9269,17 @@
     .smc-pill,
     .chip,
     .ind-btn,
-    .sika-suggest button {
+    .sika-suggest button,
+    .tooltip,
+    .chart-empty,
+    .ta-flyout,
+    .ta-stylebar,
+    .ben-pop,
+    .modal-bg,
+    .sika-voicepop,
+    .tf-menu,
+    .deck-sheet-bg,
+    #benPqcSheet {
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }
@@ -9262,6 +9341,222 @@
     .rx-run,
     .sika-stop {
       min-height: 44px;
+    }
+  }
+  @media (max-width: 999px) {
+    .app {
+      grid-template-areas: "header" "workspace" "deck" "toolbar";
+      grid-template-rows: auto minmax(55dvh, 1fr) 56px auto;
+    }
+    .panel-deck {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 var(--gutter);
+      height: 56px;
+      min-height: 56px;
+      overflow: hidden;
+    }
+    #benBar {
+      height: 56px;
+      min-height: 56px;
+      max-height: 56px;
+    }
+    .panel-deck[data-mobile-tab=pulse] > .pulse-card.on,
+    .panel-deck[data-mobile-tab=smc] > .smc-bar.on,
+    .panel-deck[data-mobile-tab=media] > .ben-bar {
+      display: none;
+    }
+    .deck-mobile-tabs {
+      display: none;
+    }
+    .deck-sheet-close {
+      display: none;
+    }
+    .panel-deck > .pulse-card.on,
+    .panel-deck > .smc-bar.on,
+    .panel-deck > .center-card.on {
+      display: none;
+    }
+    .panel-deck > .ben-bar {
+      display: flex;
+      width: 100%;
+      height: 56px;
+      min-height: 56px;
+      max-height: 56px;
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    #benBar .ben-flag-layer {
+      inset: 6px auto 6px 6px;
+      width: 44px;
+      height: 44px;
+      border-radius: 9px;
+      overflow: hidden;
+    }
+    #benBar .ben-brand-stack {
+      left: 58px;
+      top: 50%;
+      transform: translateY(-50%);
+      gap: 2px;
+      max-width: 46%;
+    }
+    #benBar .ben-w-sika,
+    #benBar .ben-chip-row,
+    #benBar .ben-bot-anchor,
+    #benBar .ben-sparks,
+    #benBar .ben-vignette {
+      display: none;
+    }
+    #benBar .ben-w-lord {
+      padding: 2px 7px;
+      font-size: 11px;
+    }
+    #benBar .ben-chrome {
+      top: 3px;
+      left: auto;
+      right: 4px;
+    }
+    #benBar #benPqcBtn {
+      position: static;
+    }
+    #benBar .ben-nowplaying {
+      left: 58px;
+      right: auto;
+      bottom: 4px;
+      max-width: calc(100% - 66px);
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+    #benBar .bnp-k {
+      display: none;
+    }
+    .deck-sheet-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: color-mix(in srgb, var(--black) 52%, transparent);
+    }
+    html.deck-sheet-open .deck-sheet-bg {
+      display: block;
+    }
+    html.deck-sheet-open .panel-deck {
+      position: fixed;
+      left: 6px;
+      right: 6px;
+      bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+      z-index: 80;
+      height: auto;
+      min-height: 0;
+      max-height: 76dvh;
+      overflow-y: auto;
+      padding: 10px;
+      border-radius: 18px;
+      background: var(--overlay-bg);
+      box-shadow: var(--float);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    html.deck-sheet-open .deck-mobile-tabs {
+      display: flex;
+      gap: 4px;
+      width: 100%;
+      padding: 2px 44px 2px 2px;
+      border-radius: 12px;
+      background: var(--well);
+      box-shadow: var(--inset-sm);
+    }
+    html.deck-sheet-open .deck-mobile-tabs button {
+      flex: 1 1 0;
+      min-height: 44px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--mut);
+      font: 700 11px var(--sans);
+    }
+    html.deck-sheet-open .deck-mobile-tabs button.on {
+      background: var(--raised-bg);
+      color: var(--fg-hi);
+      box-shadow: var(--raise-xs);
+    }
+    html.deck-sheet-open .deck-sheet-close {
+      display: flex;
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border-radius: 50%;
+      z-index: 2;
+    }
+    html.deck-sheet-open .panel-deck > .ben-bar {
+      display: none;
+    }
+    html.deck-sheet-open .panel-deck > .pulse-card.on,
+    html.deck-sheet-open .panel-deck > .smc-bar.on {
+      display: none;
+    }
+    html.deck-sheet-open .panel-deck[data-mobile-tab=pulse] > .pulse-card.on {
+      display: flex;
+      max-height: none;
+      overflow: visible;
+    }
+    html.deck-sheet-open .panel-deck[data-mobile-tab=smc] > .smc-bar.on {
+      display: grid;
+      max-height: none;
+      overflow: visible;
+    }
+    html.deck-sheet-open .panel-deck[data-mobile-tab=media] > #benBar {
+      display: flex;
+      width: 100%;
+      height: 148px;
+      min-height: 148px;
+      max-height: none;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-flag-layer {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-w-sika {
+      display: inline-flex;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-chip-row {
+      display: flex;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-bot-anchor {
+      display: flex;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-sparks,
+    html.deck-sheet-open .panel-deck #benBar .ben-vignette {
+      display: block;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-brand-stack {
+      max-width: 56%;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-chrome {
+      top: 4px;
+      left: 6px;
+      right: 6px;
+    }
+    html.deck-sheet-open .panel-deck #benBar #benPqcBtn {
+      position: absolute;
+      left: 8px;
+      top: 6px;
+      z-index: 13;
+    }
+    html.deck-sheet-open .panel-deck #benBar .ben-nowplaying {
+      display: none;
     }
   }
   @media (max-height: 500px) and (orientation: landscape) {
@@ -9467,6 +9762,13 @@
   .panel-state[data-kind=offline] {
     color: var(--gold);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
+  }
+  .panel-state[data-kind=stale] {
+    color: var(--gold);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+  }
+  .panel-state[data-kind=empty] {
+    color: var(--mut);
   }
   .panel-state[data-kind=loading]::before {
     content: "";

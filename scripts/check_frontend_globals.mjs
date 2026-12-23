@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_DIR = path.join(ROOT, 'src/frontend/js');
 const ID = '[A-Za-z_$][\\w$]*';
+export const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function stripCommentsAndStrings(src) {
   const REGEX_PREV = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^']);
@@ -194,7 +195,7 @@ export function checkFrontendGlobals(dir = DEFAULT_DIR) {
     for (const [name, owners] of exportedBy) {
       if (owners.has(file)) continue; // defined locally in this module
       if (bindings.has(name) || declared.has(name)) continue;
-      const usage = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+      const usage = new RegExp(`(?<![\\w$.])${escapeRegExp(name)}(?![\\w$])`, 'g');
       let found = false;
       for (const m of clean.matchAll(usage)) {
         const after = clean.slice((m.index || 0) + name.length);

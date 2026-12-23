@@ -320,5 +320,36 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - Live UI CDP: Videos search renders 8 cards + brief, Music opens/plays queue, chat bridge `attachChatPayload` opens `videos` tab with 3 cards; 0 JS/CSP errors; 0 horizontal overflow; deck screenshot at `/tmp/opencode/phase4-5/live-deck-no-pulse.png`; video/music screenshots `live-videos-ai.png`, `live-music-gospel.png`.
 - **Blocking external issue reported:** YouTube Data API returns 403 PERMISSION_DENIED on the configured key; searches continue correctly through the verified web fallback. Owner should check Google Cloud Console: enable YouTube Data API v3 for the project and key restrictions (or rotate/allow the server IP/referrer), and confirm billing/credit status.
 
+## Android hotfix + Phase 4–5 follow-up (2026-12-23)
+
+- **Git base note:** at branch creation `origin/main` was `5a75ef5` (Phase 3 merge #7) and GitHub PR #8 was still **OPEN**, not merged. To avoid redoing PR #8's planner/brief backend work, this branch is based on PR #8 head `ac1e022` (which contains the prior Phase 4–5 commit `2ba3489`). Merge #8 first, then this branch should be rebased/reviewed against the updated `main`.
+- **Back button:** added `#benMusBack` (`← Back`) to the music player with the same behavior/visual placement as `#benVidBack`; it stops playback, hides the player and returns to the station/queue view. Verified at 44px touch target.
+- **Mobile deck ergonomics:** portrait/tablet `<=999px` now collapses the deck to a **56px** flag/now-playing bar. `Pulse`/`SMC`/full `Flag` cards are out of the vertical chart stack; `PULSE`/`SMC` toolbar buttons open a scrollable bottom sheet (`html.deck-sheet-open`), and tapping the collapsed flag bar opens the full Flag card sheet. Removed the old `max-height: 500px` chart cap so portrait charts fill available height. Desktop `>=1000px` keeps the 3-card row; the deck is fixed at 125px (116px for 1000–1099px so the 1024×768 chart stays >=65%).
+- **Android pan/perf:** confirmed negative pan math for both Candles and Footprint, inertial fling with cancellation/edge clamping and one `Latest` pill; cached canvas rect and layout geometry so pointer moves perform **zero JS forced layout reads**; skipped legend DOM updates while interacting; removed price-flash forced reflow (3 Hz class flash); decoupled canvas paints from DOM telemetry while dragging/pinching/scrolling; 250ms telemetry throttle; Book/Tape rows only built for the active dock tab; incremental last footprint bar; `emaVersion` cache key; adaptive DPR; no shadow blur on phones/during pan; broad small-screen `backdrop-filter: none`.
+- **Copilot phone:** full 82dvh snap, 44px single-line header (`BRODAMAN` no wrap), collapsible `(i)` note, flex-filling message area, bottom-pinned form; simulated 300px keyboard inset keeps input/send above the keyboard line. Context label now renders `Risk Intel · High fragility` (no jammed enum).
+- **Collision fixes:** partial pill `● Order flow since HH:MM` with HUD plate; separate vertical `Order flow from HH:MM` divider label; ±14px live-price tick exclusion; `.fl-ctrl` positioned above sub-panes; `#benPqcBtn` moved left/top away from `btc_lord`'s head; PQC sheet becomes a phone bottom sheet (inline desktop position cleared on mobile).
+- **Accessibility/state polish:** `#sym`/inputs/tf badge touch targets padded to >=44px under coarse pointer (fine >=24px); no visible font under 11px; all 5 panel-state kinds have styling (`panel-state[data-kind=stale/empty/error/offline/loading]`); PQC has loading/empty/error/offline data states; chart/Copilot/music/risk/offline hooks added; icon set extended (`copy`, `fit`) and remaining chrome emoji/Unicode removed where JS icons apply.
+- **CI guard:** `.github/workflows/security.yml` now installs Node 24, runs `node scripts/check_frontend_globals.mjs` and `node --test tests-js/*.test.mjs` in `test-and-scan`, so missing module imports and the new contract tests run in CI.
+- **CodeQL fix:** `scripts/check_frontend_globals.mjs` now escapes every regex metacharacter (including backslash) via `escapeRegExp` when building the usage pattern; `tests-js/globals.test.mjs` covers missing vs imported exports plus `$`/metacharacter escaping.
+- **Android install docs:** added `docs/ANDROID_TERMUX_INSTALL.md` (Termux + `proot-distro` Ubuntu, Python 3.12 via `uv`, `~/.sika-x7/api_key`, `.env` from the working directory) and linked it from the README Quick Start. The guide records real CLI behavior: non-loopback binds are refused without `--allow-public` plus `SIKA_TLS_TERMINATED=1`/`--insecure-public`, generated keys rotate on every restart unless `SIKA_API_KEY` is set, and the runbook uses `SIKA_SEARXNG_URL` (with `SEARXNG_URL` accepted).
+
+### Evidence
+
+- Baselines (before this batch): `/tmp/opencode/phase45_new/baseline/` — 14 PNGs (7 viewports × dark/light), `metrics.json` problemCount 0.
+- Final browser matrix: `/tmp/opencode/phase45_new/final/matrix-*.png` + `matrix.json` — **21 states** (7 viewports × dark/warm/light), 0 problems; dark `--well #0b0b0b` / `--bg #121212`, warm `#12100e` / `#191715`, light `#e6e9f1` / `#eff1f6`; zero horizontal overflow; zero visible fonts <11px; zero coarse targets <44px; no clipped SMC pills; no PQC/bot overlap.
+  - chart ratios: 360×740 **58%**, 390×844 **63%**, 844×390 **92% (360px)**, 768×1024 **76%**, 1024×768 **65–66%**, 1366×768 **68%**, 1920×1080 **78%**.
+- Performance (`/tmp/opencode/phase45_new/perf_final.out`, fresh Chromium, 390×844 touch + 4× CPU throttle + 150 synthetic aggTrades/s + 2.5s pan): 181 frames, avg **18.23ms**, p50 **16.7ms**, p95 **33.3ms**, p99 **33.4ms**, max **33.4ms**, **54.9fps**, 0 frames >50ms, **forcedLayoutReads 0**; browser internal layout count 36, layout duration 0.044s.
+- Copilot/phone check (`/tmp/opencode/phase45_new/final_interactions.out`, screenshots `interaction-360-copilot.png`, `interaction-360-flag-sheet.png`, `interaction-360-music-back.png`, `interaction-360-pqc-sheet.png`): Copilot snap `full`, 44px header without wrap, form/input/send inside sheet/toolbar with simulated keyboard inset; music back stops player; PQC bottom sheet `310–682px`; shortcuts dialog opens with focus on close; 0 JS/CSP errors.
+- Commands:
+  - `uv run pytest -o addopts='' -q --disable-warnings` → **336 passed**
+  - `node --test tests-js/*.test.mjs` → **18 passed**
+  - `node scripts/check_frontend_globals.mjs` → frontend globals/imports OK
+  - `node --check src/frontend/js/*.js src/sika_x7_agent/api/static/built/app.js` → OK
+  - `uv run ruff check ...` → All checks passed
+  - `uv run bandit -r src -ll -q` → exit 0
+  - `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → no leaks
+  - Build: `app.js 440.5 KB · app.css 205.6 KB · 4 woff2`; CSP hash stays valid (single pre-paint inline script unchanged).
+- Known external issue inherited from PR #8: YouTube Data API `search.list` still returns **403 PERMISSION_DENIED** for the configured key; verified web fallback remains healthy. No planner/brief backend changes were made in this batch.
+
 ## Next gate
-**STOP for owner review before Phase 6–7 completion.**
+**STOP for owner review before Phase 6–7 and v1.5.0 release.**

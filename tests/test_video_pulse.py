@@ -532,6 +532,7 @@ def test_ui_media_card_markup_controller_and_chat_bridge():
         'id="benVidFrame"',
         'id="benVidBriefBox"',
         'id="benMusQuery"',
+        'id="benMusBack"',
         'id="benMusStations"',
         'id="benMusFrame"',
         'id="benMusQueue"',

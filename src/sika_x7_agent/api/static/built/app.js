@@ -394,7 +394,9 @@ var UI_ICONS = {
   shield: S('<path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6l8-3z"/><path d="M9.5 12l1.8 1.8L15 10"/>'),
   search: S('<circle cx="10.8" cy="10.8" r="6.3"/><line x1="15.5" y1="15.5" x2="20" y2="20"/>'),
   cards: S('<rect x="4" y="5" width="7" height="6" rx="1.5"/><rect x="13" y="5" width="7" height="6" rx="1.5"/><rect x="4" y="13" width="16" height="6" rx="1.5"/>'),
-  chevron: S('<polyline points="6 9 12 15 18 9"/>')
+  chevron: S('<polyline points="6 9 12 15 18 9"/>'),
+  copy: S('<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+  fit: S('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/>')
 };
 function setIcon(el, name, label) {
   if (!el || !UI_ICONS[name]) return;
@@ -4049,8 +4051,10 @@ function riTrickClass(t) {
     } catch (e) {
       if (st) {
         st.classList.add("err");
-        st.textContent = "Music failed: " + e.message;
+        st.textContent = navigator.onLine === false ? "Offline — reconnecting…" : "Music failed: " + e.message;
       }
+      const pane = $("benMusPane");
+      if (pane) pane.dataset.state = navigator.onLine === false ? "offline" : "error";
     } finally {
       state.music.loading = false;
     }
@@ -4095,6 +4099,7 @@ function riTrickClass(t) {
   if ($("benVidRefresh")) $("benVidRefresh").addEventListener("click", () => runVideoSearch({ fresh: true }));
   if ($("benVidFeedRefresh")) $("benVidFeedRefresh").addEventListener("click", refreshFeed);
   if ($("benVidBack")) $("benVidBack").addEventListener("click", stopVideo);
+  if ($("benMusBack")) $("benMusBack").addEventListener("click", stopMusic);
   document.querySelectorAll(".bv-tabs [data-feed]").forEach((b) => b.addEventListener("click", () => {
     state.feedLoaded = false;
     loadFeed(b.dataset.feed);
@@ -4252,7 +4257,23 @@ function riTrickClass(t) {
     r.append(s, b);
     rowsEl.appendChild(r);
   }
+  function setPqcState(kind, msg) {
+    sheet.dataset.state = kind;
+    noteEl.dataset.kind = kind;
+    if (msg) noteEl.textContent = msg;
+    if (kind === "loading") {
+      rowsEl.replaceChildren();
+      addRow("Status", "Checking secure transport…");
+    } else if (kind === "empty") {
+      rowsEl.replaceChildren();
+      addRow("Status", "No security data returned.");
+    } else if (kind === "error" || kind === "offline") {
+      rowsEl.replaceChildren();
+      addRow("Status", kind === "offline" ? "Offline" : "Unavailable");
+    }
+  }
   function renderStatus(st) {
+    setPqcState("ready", "");
     rowsEl.replaceChildren();
     const mode = String(st && st.transport_mode || "http");
     const available = !!(st && st.pqc_available);
@@ -4288,18 +4309,24 @@ function riTrickClass(t) {
     if (!getKey()) {
       btn.dataset.state = "off";
       lbl.textContent = "LOCK";
-      noteEl.textContent = "Set API key to inspect security status.";
+      setPqcState("empty", "Set API key to inspect security status.");
       return;
     }
+    setPqcState("loading", "Checking backend status…");
     try {
       renderStatus(await secFetch("/api/security/status"));
     } catch (e) {
       btn.dataset.state = "off";
       lbl.textContent = "OFF";
-      noteEl.textContent = e && e.message ? e.message : "Security status unavailable.";
+      setPqcState(navigator.onLine === false ? "offline" : "error", navigator.onLine === false ? "Offline — security status needs a connection." : e && e.message ? e.message : "Security status unavailable.");
     }
   }
   function placeSheet() {
+    if (window.innerWidth <= 680 || window.innerHeight <= 500 && window.innerWidth > window.innerHeight) {
+      sheet.style.top = "";
+      sheet.style.right = "";
+      return;
+    }
     const r = btn.getBoundingClientRect();
     sheet.style.top = Math.max(8, Math.min(window.innerHeight - 360, r.bottom + 8)) + "px";
     sheet.style.right = Math.max(8, window.innerWidth - r.right) + "px";
@@ -4332,6 +4359,12 @@ function riTrickClass(t) {
   window.addEventListener("resize", () => {
     if (!sheet.hidden) placeSheet();
   }, { passive: true });
+  window.addEventListener("offline", () => {
+    if (!sheet.hidden) refreshStatus();
+  });
+  window.addEventListener("online", () => {
+    if (!sheet.hidden) refreshStatus();
+  });
   const lockBtn = document.getElementById("bpqLockXray");
   if (lockBtn) lockBtn.addEventListener("click", async () => {
     try {
@@ -4809,8 +4842,10 @@ function riTrickClass(t) {
     if (!el.firstChild) el.innerHTML = '<div class="sk">' + Array.from({ length: 30 }, (_, i) => `<i style="--h:${28 + Math.abs(Math.sin(i * 1.7)) * 56 | 0}%;--d:${i * 45}ms"></i>`).join("") + '</div><div class="ce-t"></div><div class="ce-s"></div><button class="btn" id="bRetry" type="button">Retry</button>';
     el.classList.toggle("on", !!state && !(state === "loading" && candles.length) && !(state === "error" && STALE));
     el.dataset.state = state || "";
-    el.querySelector(".ce-t").textContent = state === "error" ? "Can't reach the btc_lord server" : "Loading " + S2.sym + "…";
-    el.querySelector(".ce-s").textContent = state === "error" ? msg || "Check that the backend is running, then retry." : "Fetching candles…";
+    const offline = state === "offline" || navigator.onLine === false && !!state;
+    const stale = state === "stale";
+    el.querySelector(".ce-t").textContent = state === "error" ? "Can't reach the btc_lord server" : offline ? "Offline — showing last cached data" : stale ? "Showing cached data — refreshing…" : "Loading " + S2.sym + "…";
+    el.querySelector(".ce-s").textContent = state === "error" ? msg || "Check that the backend is running, then retry." : offline ? "Reconnecting when the connection returns." : "Fetching candles…";
     el.querySelector("#bRetry").onclick = () => load();
   }
   document.addEventListener("visibilitychange", () => {
@@ -4843,6 +4878,7 @@ function riTrickClass(t) {
     clearTimeout(toast.t);
     toast.t = setTimeout(() => t.classList.remove("on"), 3200);
   }
+  const prettyText = (v) => String(v || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   $("#bApiKey").onclick = () => showKeyModal();
   $("#bCloseKey").onclick = () => $("#keyModal").classList.remove("on");
   $("#keyModal").onclick = (e) => {
@@ -4936,7 +4972,7 @@ function riTrickClass(t) {
       if (sh) sh.textContent = short;
     };
     setLbl("#bCol", SCHEMES[S2.scheme], S2.scheme.toUpperCase());
-    setLbl("#bTheme", S2.theme === "dark" ? "☾ Dark" : "☀ Light", "◐");
+    setLbl("#bTheme", S2.theme === "dark" ? "Dark" : "Light", S2.theme === "dark" ? "Dark" : "Light");
     const tzBtn = $("#bTz");
     if (tzBtn) {
       tzBtn.textContent = S2.tzMode === "utc" ? "UTC" : "LOCAL";
@@ -5240,7 +5276,7 @@ function riTrickClass(t) {
       if (cur) cur.remove();
       return;
     }
-    const text = message || (state === "loading" ? "Loading…" : state === "error" ? "Unavailable right now." : state === "offline" ? "Offline — reconnecting…" : "Nothing here yet.");
+    const text = message || (state === "loading" ? "Loading…" : state === "error" ? "Unavailable right now." : state === "offline" ? "Offline — reconnecting…" : state === "stale" ? "Showing stale data — refreshing…" : "Nothing here yet.");
     if (el.dataset.state === kind && cur && cur.dataset.kind === kind && cur.textContent !== text) {
       cur.textContent = text;
     } else if (!cur || el.dataset.state !== kind) {
@@ -5264,11 +5300,19 @@ function riTrickClass(t) {
       const t = $("#stext");
       if (off && t) t.textContent = "OFFLINE";
     }
-    for (const sel of ["#paneMovers", "#paneDom", "#paneTape"]) {
+    for (const sel of ["#paneMovers", "#paneDom", "#paneTape", "#sikaChatPanel", "#benMusPane", "#benVidPane", "#riskBody", "#benPqcRows", "#pulseCard", "#smcBar"]) {
       const el = $(sel);
       if (!el) continue;
-      if (off) setPanelState(el, "offline", "Offline — reconnecting…");
-      else if (el.dataset.state === "offline") setPanelState(el, "loading", "Reconnecting…");
+      if (off) {
+        el.dataset.panelState = "offline";
+        if (sel === "#riskBody" && !el.querySelector(".risk-body-in") && !el.querySelector("#rxPos")) setPanelState(el, "offline", "Offline — reconnecting…");
+      } else if (el.dataset.panelState === "offline") {
+        el.dataset.panelState = "";
+      }
+      if (sel === "#paneMovers" || sel === "#paneDom" || sel === "#paneTape") {
+        if (off) setPanelState(el, "offline", "Offline — reconnecting…");
+        else if (el.dataset.state === "offline") setPanelState(el, "loading", "Reconnecting…");
+      }
     }
   }
   window.addEventListener("online", syncOnlineState);
@@ -5281,18 +5325,24 @@ function riTrickClass(t) {
       bDeckToggle: ["cards", "Show info cards"],
       benExpandBtn: ["expand", "Open media dock"],
       benGear: ["gear", "Adjust flag and bot"],
+      bFit: ["fit", "Reset view"],
+      bFocusChart: ["expand", "Expand chart"],
       benVidRefresh: ["refresh", "Refresh search"],
       benVidFeedRefresh: ["refresh", "Refresh desk feed"],
+      benVidCoinClear: ["close", "Remove coin filter"],
       benMusPrev: ["prev", "Previous track"],
       benMusNext: ["next", "Next track"],
       benMusStop: ["stop", "Stop music"],
+      benMusToggle: ["play", "Play or pause"],
+      taCloneBtn: ["copy", "Duplicate drawing"],
       bCloseDrawer: ["close", "Close dock"],
       benPqcClose: ["close", "Close security panel"],
       sikaChatClose: ["close", "Close Copilot"],
       bRiskClose: ["close", "Close Risk Intel"],
       taBtnUndo: ["undo", "Undo drawing"],
       taDelBtn: ["trash", "Delete drawing"],
-      taLockBtn: ["lock", "Lock drawing"]
+      taLockBtn: ["lock", "Lock drawing"],
+      deckSheetClose: ["close", "Close info cards"]
     };
     for (const [id, [icon, label]] of Object.entries(map)) setIcon(document.getElementById(id), icon, label);
     document.querySelectorAll("button").forEach((b) => {
@@ -5345,6 +5395,20 @@ function riTrickClass(t) {
     }
   });
   const mobileMq = window.matchMedia("(max-width: 680px)");
+  const compactDeckMq = window.matchMedia("(max-width: 999px)");
+  const landscapePhoneMq = window.matchMedia("(max-height: 500px) and (orientation: landscape)");
+  function compactDeckPortrait() {
+    return compactDeckMq.matches && !landscapePhoneMq.matches;
+  }
+  function syncDeckSheetAria() {
+    const deck = $("#panelDeck");
+    if (!deck) return;
+    const open = document.documentElement.classList.contains("deck-sheet-open");
+    const tab = deck.dataset.mobileTab || "pulse";
+    const tp = $("#tPulse"), ts = $("#tSmc");
+    if (tp) tp.setAttribute("aria-expanded", String(open && tab === "pulse"));
+    if (ts) ts.setAttribute("aria-expanded", String(open && tab === "smc"));
+  }
   function setMobileDeckTab(tab) {
     const deck = $("#panelDeck");
     if (!deck) return;
@@ -5356,19 +5420,37 @@ function riTrickClass(t) {
       b.setAttribute("aria-selected", String(on));
       b.tabIndex = on ? 0 : -1;
     });
+    syncDeckSheetAria();
+  }
+  function setDeckSheet(open, tab) {
+    const next = !!open && compactDeckPortrait();
+    if (tab) setMobileDeckTab(tab);
+    document.documentElement.classList.toggle("deck-sheet-open", next);
+    const btn = $("#deckSheetBg");
+    if (btn) btn.setAttribute("aria-hidden", String(!next));
+    if (next && S2.hidePanels) {
+      S2.hidePanels = false;
+      applyTheme();
+    }
+    syncDeckSheetAria();
   }
   setMobileDeckTab("pulse");
   $("#deckMobileTabs") && $("#deckMobileTabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-deck-tab]");
     if (b) setMobileDeckTab(b.dataset.deckTab);
   });
+  $("#deckSheetClose") && ($("#deckSheetClose").onclick = () => setDeckSheet(false));
+  $("#deckSheetBg") && $("#deckSheetBg").addEventListener("click", () => setDeckSheet(false));
   $("#bDeckToggle") && ($("#bDeckToggle").onclick = () => {
     const open = document.documentElement.classList.toggle("deck-mobile-open");
     $("#bDeckToggle").setAttribute("aria-expanded", String(open));
   });
+  window.addEventListener("resize", () => {
+    if (!compactDeckPortrait() && document.documentElement.classList.contains("deck-sheet-open")) setDeckSheet(false);
+  }, { passive: true });
   $("#benBar") && $("#benBar").addEventListener("click", (e) => {
-    if (!mobileMq.matches || e.target.closest("button")) return;
-    if (globalThis.SikaDock) globalThis.SikaDock.openTab("videos");
+    if (!compactDeckMq.matches || landscapePhoneMq.matches || document.documentElement.classList.contains("deck-sheet-open") || e.target.closest("button")) return;
+    setDeckSheet(true, "media");
   });
   let dialogOpener = null;
   document.addEventListener("click", (e) => {
@@ -5421,6 +5503,10 @@ function riTrickClass(t) {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (document.documentElement.classList.contains("deck-sheet-open")) {
+        setDeckSheet(false);
+        return;
+      }
       const m = $("#shortcutsModal");
       if (m && m.classList.contains("on")) {
         closeShortcuts();
@@ -5991,7 +6077,9 @@ Research context only — not a trade signal.`;
   })();
   window.addEventListener("resize", () => {
     applyDockSheetSize();
+    measureCvRect();
   }, { passive: true });
+  window.addEventListener("scroll", measureCvRect, { passive: true, capture: true });
   globalThis.SikaDock = {
     openTab(tab) {
       const t = normDockTab(tab);
@@ -7172,7 +7260,6 @@ Research context only — not a trade signal.`;
     return { key: "unknown", label: "--", short: "--", cls: "", raw, title: "Risk Intel · waiting for 4H market weather · context only" };
   }
   function riApplyWeatherStatus(d) {
-    const pretty2 = (v) => String(v || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     if (d === void 0) d = RI.cache.weather;
     const st = riWeatherStatus(d);
     const pill = $("#riStatusPill"), txt = $("#riStatusText"), dot = $("#riStatusDot");
@@ -7635,6 +7722,9 @@ Research context only — not a trade signal.`;
   }
   function riskPaint() {
     if (!S2.risk) return;
+    const riskBodyState = !navigator.onLine ? "offline" : RI.loading[RI.tab] ? "loading" : RI.error[RI.tab] ? "error" : RI.cache[RI.tab] ? STALE ? "stale" : "ready" : "empty";
+    const rb = $("#riskBody");
+    if (rb) rb.dataset.panelState = riskBodyState;
     riTabsSync();
     riHeadlineSync();
     if (RI.tab === "xray") return;
@@ -7886,7 +7976,7 @@ Research context only — not a trade signal.`;
     if (overrideState === "reconnecting" || overrideState === "error" || invBad) {
       setLed(pill, "led-alert");
       setLed(symLed, "led-alert");
-      st.textContent = invBad ? "INV ERR" : pretty(overrideMsg || "OFFLINE");
+      st.textContent = invBad ? "INV ERR" : prettyText(overrideMsg || "OFFLINE");
     } else if (overrideState === "loading" || hasWarn) {
       setLed(pill, "led-warn");
       setLed(symLed, "led-warn");
@@ -8183,7 +8273,7 @@ Research context only — not a trade signal.`;
     tape.unshift({ kind: "liq", t: ts, p: price, q: qty, n: price * qty, s: side });
     if (tape.length > 80) tape.length = 80;
     renderTapeUI();
-    flashLiqRail();
+    if (!isInteracting()) flashLiqRail();
     meta.health.lastMsgMs = Date.now();
   }
   function computeAutoStep(force = false) {
@@ -8445,6 +8535,11 @@ Research context only — not a trade signal.`;
     if (pf) pf.textContent = `Flow ${intlNum(meta.tps || 0, 1)}/s`;
   }
   function updateCardsUI() {
+    const cardState = !loadOk ? "loading" : STALE ? "stale" : navigator.onLine === false ? "offline" : "ready";
+    for (const id of ["#pulseCard", "#smcBar"]) {
+      const el = $(id);
+      if (el) el.dataset.panelState = cardState;
+    }
     const curFp = fpBars[fpBars.length - 1];
     if (curFp) {
       const set = (id, v) => {
@@ -9411,7 +9506,7 @@ Research context only — not a trade signal.`;
     const macdDir = histNow != null && histPrev != null ? histNow - histPrev : 0;
     const figs = `<span class="ind-fig" title="Live price vs candle open"><span class="fig-k">PX</span> <b>${fp(livePx)}</b> <b class="${pxChg >= 0 ? "up" : "dn"}">${figArrow(pxChg)} ${intlNum(Math.abs(pxChg), 2)}%</b></span><span class="ind-fig" title="RSI(14) ${rsiDir >= 0 ? "rising" : "falling"} vs previous bar"><span class="fig-k">RSI</span> <b>${rsiNow != null ? intlNum(rsiNow, 1) : "--"}</b> <b class="${rsiDir >= 0 ? "up" : "dn"}">${figArrow(rsiDir)}</b></span><span class="ind-fig" title="Bar volume vs previous bar${rvol != null ? " · " + intlNum(rvol, 2) + "x 20-bar average" : ""}"><span class="fig-k">VOL</span> <b>${fv(volNow)}</b> <b class="${volDir >= 0 ? "up" : "dn"}">${figArrow(volDir)}</b>${rvol != null ? `<span class="fig-k">×${intlNum(rvol, 1)}</span>` : ""}</span><span class="ind-fig" title="MACD histogram ${fmtFig(histNow)} · line ${fmtFig(macdLineNow)} · signal ${fmtFig(macdSigNow)}"><span class="fig-k">MACD</span> <b>${fmtFig(histNow)}</b> <b class="${macdDir >= 0 ? "up" : "dn"}">${figArrow(macdDir)}</b></span>`;
     const lg = `<span>O <b>${fp(lc.o)}</b> H <b>${fp(lc.h)}</b> L <b>${fp(lc.l)}</b> C <b>${fp(lc.c)}</b> <b class="${chg >= 0 ? "up" : "dn"}">${(chg >= 0 ? "+" : "") + intlNum(chg, 2)}%</b></span>` + figs;
-    if (lg !== lastLg) {
+    if (!isInteracting() && lg !== lastLg) {
       const el = $("#lg");
       if (el) el.innerHTML = lg;
       lastLg = lg;
@@ -9955,7 +10050,7 @@ Research context only — not a trade signal.`;
       const ly = clamp(Y(lPrice), T + 10, pB - 10), col = lastB.c >= lastB.o ? C.up : C.dn;
       ctx.save();
       ctx.fillStyle = col;
-      if (!C.isLight && window.innerWidth > 680 && !drag && !pinch) {
+      if (!C.isLight && window.innerWidth > 680 && !isInteracting()) {
         ctx.shadowColor = col;
         ctx.shadowBlur = 7;
       }
@@ -10119,7 +10214,7 @@ Research context only — not a trade signal.`;
     const hbD = hb.d != null && isFinite(hb.d) ? hb.d : null;
     const dp = hbD != null && hb.v > 0 ? hbD / hb.v * 100 : null;
     const lg = `<span>O <b>${fp(hb.o)}</b> H <b>${fp(hb.h)}</b> L <b>${fp(hb.l)}</b> C <b>${fp(hb.c)}</b></span><span>V <b>${fv(hb.v)}</b> · Δ <b class="${hbD == null ? "" : hbD >= 0 ? "up" : "dn"}">${hbD == null ? "—" : (hbD >= 0 ? "+" : "") + fv(hbD)}</b> (${dp == null ? "—" : (dp >= 0 ? "+" : "") + intlNum(dp, 1) + "%"})</span>`;
-    if (lg !== lastLg) {
+    if (!isInteracting() && lg !== lastLg) {
       const el = $("#lg");
       if (el) el.innerHTML = lg;
       lastLg = lg;
@@ -10203,8 +10298,16 @@ Research context only — not a trade signal.`;
   }
   const ptr = /* @__PURE__ */ new Map();
   let drag = null, pinch = null, down = null, lastTap = null, taOwnsDrag = false, panAnim = 0;
+  let cvRect = null;
+  function measureCvRect() {
+    try {
+      cvRect = cv.getBoundingClientRect();
+    } catch {
+      cvRect = null;
+    }
+  }
   const posOf = (e) => {
-    const r = cv.getBoundingClientRect();
+    const r = cvRect || cv.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   function panBounds() {
@@ -10275,6 +10378,7 @@ Research context only — not a trade signal.`;
   }
   cv.addEventListener("pointerdown", (e) => {
     stopPanInertia();
+    measureCvRect();
     cv.setPointerCapture(e.pointerId);
     const p = posOf(e), g = layout();
     if (S2.fp) V.fpUserAt = Date.now();
@@ -10480,6 +10584,7 @@ Research context only — not a trade signal.`;
     lastLg = "";
     lastFcBottom = "";
     measureStage();
+    measureCvRect();
     requestPaint(true);
   });
   stageRO.observe(chartWrapEl);
@@ -10656,6 +10761,18 @@ Research context only — not a trade signal.`;
     }
   });
   $("#tPulse") && ($("#tPulse").onclick = () => {
+    if (compactDeckPortrait()) {
+      const deck = $("#panelDeck");
+      const open = document.documentElement.classList.contains("deck-sheet-open") && deck && deck.dataset.mobileTab === "pulse";
+      if (!open) {
+        S2.hidePanels = false;
+        S2.showPulse = true;
+        applyTheme();
+        setDeckSheet(true, "pulse");
+      } else setDeckSheet(false);
+      sendDemand();
+      return;
+    }
     if (S2.hidePanels) {
       S2.hidePanels = false;
       S2.showPulse = true;
@@ -10665,6 +10782,21 @@ Research context only — not a trade signal.`;
   });
   $("#tSmc") && ($("#tSmc").onclick = () => {
     S2.taOn = false;
+    if (compactDeckPortrait()) {
+      const deck = $("#panelDeck");
+      const open = document.documentElement.classList.contains("deck-sheet-open") && deck && deck.dataset.mobileTab === "smc";
+      if (!open) {
+        S2.hidePanels = false;
+        S2.showCenter = true;
+        S2.centerTab = "smc";
+        S2.smc = true;
+        applyTheme();
+        setDeckSheet(true, "smc");
+      } else setDeckSheet(false);
+      updateCardsUI();
+      requestPaint(true);
+      return;
+    }
     if (S2.hidePanels) {
       S2.hidePanels = false;
       S2.showCenter = true;

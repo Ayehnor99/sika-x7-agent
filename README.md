@@ -108,6 +108,9 @@ Frontend source lives in `src/frontend/` (`js/`, `styles/`, `fonts/`) and is bun
 
 ## Quick Start
 
+> **Android / Termux:** to run the terminal locally on a phone with `proot-distro` Ubuntu, follow
+> [`docs/ANDROID_TERMUX_INSTALL.md`](./docs/ANDROID_TERMUX_INSTALL.md).
+
 ### Prerequisites
 * **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/)
 * Modern Chromium / Firefox / Safari browser (WebGL recommended for the flag shader)
