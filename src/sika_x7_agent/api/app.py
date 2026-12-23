@@ -17,6 +17,7 @@ import re
 import secrets
 import threading
 import time
+import uuid
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import Field, ValidationError, field_validator
 from pydantic_ai import UserError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
@@ -35,10 +37,13 @@ from starlette.staticfiles import StaticFiles
 from ..autonomy.ladder import PromotionMetrics
 from ..contracts import Strict
 from ..error_safety import (
+    current_request_id,
     error_payload,
     install_redacting_filter,
     redact_text,
+    reset_request_id,
     safe_exception_code,
+    set_request_id,
     user_message_for_code,
 )
 from ..indicators import POSITIONING_PERIODS
@@ -249,6 +254,43 @@ class _BodyTooLarge(Exception):
     pass
 
 
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,63}$")
+
+
+class RequestIDMiddleware:
+    """Accept a sane inbound X-Request-ID or generate a UUIDv4, and echo it.
+
+    The id is bound to a contextvar so every log line emitted while handling the
+    request carries ``[rid=...]`` (the redaction filter still scrubs secrets).
+    """
+
+    def __init__(self, app):  # type: ignore[no-untyped-def]
+        self.app = app
+
+    async def __call__(self, scope, receive, send):  # type: ignore[no-untyped-def]
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1")
+            for k, v in scope.get("headers") or []
+        }
+        inbound = str(headers.get("x-request-id") or "").strip()
+        rid = inbound if _REQUEST_ID_RE.fullmatch(inbound) else str(uuid.uuid4())
+        scope.setdefault("state", {})["request_id"] = rid
+        token = set_request_id(rid)
+
+        async def send_with_id(message):  # type: ignore[no-untyped-def]
+            if message.get("type") == "http.response.start":
+                MutableHeaders(scope=message)["X-Request-ID"] = rid
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_id)
+        finally:
+            reset_request_id(token)
+
+
 class BodyLimitMiddleware:
     """Reject oversized JSON bodies before Starlette/Pydantic parses them."""
 
@@ -394,6 +436,20 @@ def create_app(
                 "code": "VALIDATION_ERROR",
                 "message": user_message_for_code("VALIDATION_ERROR"),
             },
+        )
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        # Never surface str(exc): log it sanitised with the request id instead.
+        rid = str(getattr(request.state, "request_id", "") or current_request_id())
+        log.exception("unhandled exception request_id=%s", rid or "-")
+        headers = {"X-Request-ID": rid} if rid else None
+        return JSONResponse(
+            status_code=500,
+            content=error_payload("ERROR"),
+            headers=headers,
         )
 
     @app.on_event("startup")
@@ -556,6 +612,8 @@ def create_app(
         if not path.startswith("/assets/") and path not in (
             "/",
             "/health",
+            "/healthz",
+            "/readyz",
             "/favicon.ico",
         ):
             scope_name = "default"
@@ -613,9 +671,12 @@ def create_app(
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"
             )
-        if path == "/" or path.startswith("/api/"):
+        if path == "/" or path.startswith("/api/") or path in ("/health", "/healthz", "/readyz"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    # Outermost user middleware: every response (including 429/413/400) gets the id.
+    app.add_middleware(RequestIDMiddleware)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def ui_shell() -> HTMLResponse:
@@ -663,6 +724,28 @@ def create_app(
     def health() -> dict[str, str]:
         # Unauthenticated liveness only: no trading state.
         return {"status": "ok"}
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        # Fast liveness probe: no IO, no secrets, no paths.
+        return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    def readyz() -> JSONResponse:
+        # Readiness wiring only: booleans, never keys/paths/secret values.
+        checks = {
+            "market_data": md is not None,
+            "ledger": getattr(service, "ledger", None) is not None,
+            "pqc": bool(pqc_service is not None and pqc_service.available),
+        }
+        ready = checks["ledger"] and checks["market_data"]
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={
+                "status": "ready" if ready else "degraded",
+                "checks": checks,
+            },
+        )
 
     # -- existing compact control/API surface ------------------------------
     @app.get("/api/status", dependencies=[Depends(auth)])

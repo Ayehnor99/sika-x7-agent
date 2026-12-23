@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Ayehnor99/sika-x7-agent/security/advisories/new
+    about: Report secrets exposure, auth bypass, or PQC issues privately — never in a public issue.
+  - name: Questions & setup help
+    url: https://github.com/Ayehnor99/sika-x7-agent/discussions
+    about: Ask usage or installation questions (Termux, API keys, config) here.

@@ -45,3 +45,26 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+      - name: Fetch pinned axe-core
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/axe.min.js" \
+            https://cdn.jsdelivr.net/npm/axe-core@4.10.2/axe.min.js
+          echo "b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3  $RUNNER_TEMP/axe.min.js" | sha256sum -c -
+      - name: Core matrix + axe + CWV
+        env:
+          SIKA_BROWSER_TESTS: "1"
+          AXE_PATH: ${{ runner.temp }}/axe.min.js
+        run: uv run pytest -q tests/test_browser_matrix.py

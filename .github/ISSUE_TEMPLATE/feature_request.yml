@@ -1,0 +1,53 @@
+name: Feature request
+description: Propose an improvement for sika_x7
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        sika_x7 is a read-only research terminal: it never places orders, custodies funds,
+        or emits automated buy/sell signals. Keep proposals inside that boundary.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, affected panel/route, and alternatives considered.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Chart / Footprint / SMC
+        - Right Dock (Copilot, Videos, Music, Markets, Book, Tape)
+        - Risk Intel
+        - Security / PQC
+        - Mobile / accessibility
+        - Backend API / data
+        - Docs / CI
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: References
+      description: Links, mockups, or prior art (no secrets).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submit checks
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This request does not add trading/withdrawal capability or financial advice.
+          required: true

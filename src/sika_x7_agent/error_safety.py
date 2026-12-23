@@ -7,6 +7,7 @@ handler.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import re
@@ -99,6 +100,9 @@ _HEADER_SECRET_RE = re.compile(
 )
 _BEARER_RE = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}")
 _URL_QUERY_RE = re.compile(r"(https?://[^\s?'\"<>]+)\?[^\s'\"<>]*")
+_CREDENTIAL_URL_RE = re.compile(
+    r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"
+)
 _KEY_LITERAL_RES = (
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
     re.compile(r"tvly-[A-Za-z0-9_-]{8,}"),
@@ -136,6 +140,7 @@ def redact_text(value: Any, *, limit: int = 240, single_line: bool = True) -> st
     text = _QUERY_SECRET_RE.sub(r"\1[redacted]", text)
     text = _HEADER_SECRET_RE.sub(lambda m: f"{m.group(1)}=[redacted]", text)
     text = _BEARER_RE.sub(r"\1[redacted]", text)
+    text = _CREDENTIAL_URL_RE.sub(r"\1[redacted]@", text)
     for pat in _KEY_LITERAL_RES:
         text = pat.sub("[redacted]", text)
     text = _ASSIGN_SECRET_RE.sub(r"\1[redacted]", text)
@@ -153,7 +158,7 @@ def redact_text(value: Any, *, limit: int = 240, single_line: bool = True) -> st
 _PLAIN_CODE_RE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,63}$")
 _UNSAFE_DETAIL_RE = re.compile(
     r"(?i)(\btraceback\b|\bfile\s+\"|\.env\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|"
-    r"\b(?:authorization|bearer)\b|https?://|[/\\][\w.-]+[/\\]|"
+    r"\b(?:authorization|bearer)\b|[a-z][a-z0-9+.-]*://|[/\\][\w.-]+[/\\]|"
     r"\bline\s+\d+\b|\bexception\b|\berror\s*:)"
 )
 
@@ -224,6 +229,49 @@ def error_payload(detail: Any, *, code: str | None = None) -> dict[str, Any]:
     }
 
 
+_REQUEST_ID: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "sika_request_id", default=""
+)
+
+
+def set_request_id(value: str) -> contextvars.Token[str]:
+    """Bind the request id to the current task/context."""
+    return _REQUEST_ID.set(str(value or ""))
+
+
+def reset_request_id(token: contextvars.Token[str]) -> None:
+    """Restore the previous request id binding."""
+    try:
+        _REQUEST_ID.reset(token)
+    except (ValueError, RuntimeError):  # token from another context; ignore
+        pass
+
+
+def current_request_id() -> str:
+    """Return the request id bound to the current context, if any."""
+    return _REQUEST_ID.get()
+
+
+class RequestIdLogFilter(logging.Filter):
+    """Prefix log lines with the active request id (never a secret)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:  # noqa: A003
+        rid = _REQUEST_ID.get()
+        if not rid or getattr(record, "request_id", "") == rid:
+            return True
+        record.request_id = rid
+        prefix = f"[rid={rid}] "
+        try:
+            if isinstance(record.msg, str):
+                record.msg = prefix + record.msg
+            else:
+                record.msg = prefix + record.getMessage()
+                record.args = ()
+        except Exception:  # noqa: BLE001 - logging must never raise
+            pass
+        return True
+
+
 class SecretRedactingFilter(logging.Filter):
     """Logging filter that scrubs secrets from messages and tracebacks."""
 
@@ -251,10 +299,11 @@ class SecretRedactingFilter(logging.Filter):
 
 
 _FILTER = SecretRedactingFilter()
+_REQUEST_ID_FILTER = RequestIdLogFilter()
 
 
 def install_redacting_filter() -> None:
-    """Attach the redacting filter to app/server loggers and handlers (idempotent)."""
+    """Attach redaction/request-id filters to app/server loggers (idempotent)."""
     names = set(logging.root.manager.loggerDict) | {
         "",
         "uvicorn",
@@ -269,6 +318,10 @@ def install_redacting_filter() -> None:
         logger = logging.getLogger(name)
         if not any(isinstance(f, SecretRedactingFilter) for f in logger.filters):
             logger.addFilter(_FILTER)
+        if not any(isinstance(f, RequestIdLogFilter) for f in logger.filters):
+            logger.addFilter(_REQUEST_ID_FILTER)
         for handler in logger.handlers:
             if not any(isinstance(f, SecretRedactingFilter) for f in handler.filters):
                 handler.addFilter(_FILTER)
+            if not any(isinstance(f, RequestIdLogFilter) for f in handler.filters):
+                handler.addFilter(_REQUEST_ID_FILTER)

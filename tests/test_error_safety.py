@@ -33,6 +33,7 @@ def test_redact_text_scrubs_query_headers_bearer_and_key_literals(monkeypatch):
     assert "tvly-FAKE_SECRET_987654" not in clean
     assert "key=" not in clean
     assert "search" in clean  # useful context remains
+    assert redact_text("postgres://user:supersecret@db.local/x") == "postgres://[redacted]@db.local/x"
 
 
 def test_redacting_filter_scrubs_message_and_traceback(monkeypatch):
@@ -75,6 +76,7 @@ def test_error_payload_never_echoes_dangerous_detail(monkeypatch):
         "Traceback (most recent call last): File \"/srv/app.py\", line 12",
         f"provider failed with {secret}",
         "see /home/user/project/.env for details",
+        "db postgres://user:supersecret@db.local/portfolio is down",
     ):
         body = error_payload(raw)
         blob = str(body)

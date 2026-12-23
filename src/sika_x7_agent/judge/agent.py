@@ -654,6 +654,7 @@ class Judge:
         language_mode: str = "gh_english",
         level: str = "beginner",
         tone: str | None = None,
+        timeout: float = 30.0,
     ) -> VoiceScript:
         """Turn a screen reply into a short spoken briefing (no tools, no links)."""
         text = str(reply or "").strip()
@@ -692,7 +693,7 @@ class Judge:
             "1-2 sentences and mention the active chart mood. Return only the "
             "VoiceScript fields."
         )
-        return agent.run_sync(prompt).output
+        return agent.run_sync(prompt, timeout=timeout).output
 
     def judge(
         self,
@@ -705,6 +706,7 @@ class Judge:
         exposure: dict[str, Any] | None = None,
         extra_digests: dict[str, PatternDigest] | None = None,
         prompt: str | None = None,
+        timeout: float = 60.0,
     ) -> Verdict:
         return self.judge_detailed(
             digest,
@@ -715,6 +717,7 @@ class Judge:
             exposure=exposure,
             extra_digests=extra_digests,
             prompt=prompt,
+            timeout=timeout,
         ).verdict
 
     def judge_detailed(
@@ -728,6 +731,7 @@ class Judge:
         exposure: dict[str, Any] | None = None,
         extra_digests: dict[str, PatternDigest] | None = None,
         prompt: str | None = None,
+        timeout: float = 60.0,
     ) -> JudgeOutcome:
         spec = normalize_model_spec(model_spec) if model_spec else self.model_spec
         validate_digest(digest)
@@ -743,7 +747,7 @@ class Judge:
         user_prompt = prompt or (
             f"Judge {digest.symbol}. Digest: {digest.model_dump_json()}\nReturn a Verdict."
         )
-        result = agent.run_sync(user_prompt, deps=deps)
+        result = agent.run_sync(user_prompt, deps=deps, timeout=timeout)
         verdict = result.output
         if any(e not in DIGEST_EVIDENCE_FIELDS for e in verdict.evidence):
             raise ValueError("verdict evidence contains non-digest fields")

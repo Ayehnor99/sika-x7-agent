@@ -4,6 +4,7 @@
 > Built around a chart-first terminal (`#0b0b0b` obsidian dark theme), causal market-structure analytics, exact-lot Footprint order flow, 4H statistical risk intelligence, shareable TA booking codes, a read-only AI research copilot (`btc_lord`), and post-quantum-ready backend security.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-ee4b14.svg)](./LICENSE)
+[![Release](https://img.shields.io/badge/release-v1.5.0-ee4b14.svg)](https://github.com/Ayehnor99/sika-x7-agent/releases/tag/v1.5.0)
 [![Status](https://img.shields.io/badge/version-v1.5-191919.svg)](#roadmap--status)
 [![Theme](https://img.shields.io/badge/dark_theme-%230b0b0b-0b0b0b.svg)](#design-system)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-2fbb88.svg)](./CONTRIBUTING.md)
@@ -109,7 +110,7 @@ Frontend source lives in `src/frontend/` (`js/`, `styles/`, `fonts/`) and is bun
 ## Quick Start
 
 > **Android / Termux:** to run the terminal locally on a phone with `proot-distro` Ubuntu, follow
-> [`docs/ANDROID_TERMUX_INSTALL.md`](./docs/ANDROID_TERMUX_INSTALL.md).
+> [`docs/TERMUX_INSTALL.md`](./docs/TERMUX_INSTALL.md).
 
 ### Prerequisites
 * **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/)
@@ -160,6 +161,12 @@ ESBUILD_BIN=/path/to/esbuild node scripts/build_frontend.mjs
 # or once npm is available: npm install && npm run build
 ```
 
+> **Lockfile note:** this repository does not commit `package-lock.json` because the owner
+> environment has Node but no npm. Do not hand-write a lockfile — when npm is available run
+> `npm install --package-lock-only` and commit the generated file. CI uses the Python Playwright
+> dev dependencies from `uv.lock` and a preinstalled esbuild binary, so the frontend build and
+> browser smoke jobs do not depend on npm.
+
 
 Optional voice workers live in the repository root: `modal_sika_voice.py` (Modal GPU TTS) and `sika_speech_worker.py` + `sika_speech/` (Kaggle/GPU speech).
 
@@ -189,6 +196,7 @@ All `/api/*` endpoints accept `X-API-Key` when configured.
 
 | Group | Endpoints |
 | --- | --- |
+| **Health** | `GET /health`, `/healthz` (liveness) · `/readyz` (wiring booleans; `503` when degraded) |
 | **Market Data** | `GET /api/market/snapshot`, `/klines`, `/movers`, `/spec`, `/open-interest`, `/indicators`, `/agg-trades` |
 | **Risk Intel** | `GET /api/risk-intel/weather`, `/news-gate`, `/api/third-eye` · `POST /api/risk-intel/why`, `/xray` |
 | **TA Bookings** | `GET /api/ta/bookings`, `/api/ta/bookings/{code}` · `POST /api/ta/bookings`, `/api/ta/unpack` |
@@ -207,15 +215,15 @@ Active engineering milestones tracked in [`docs/SIKA_X7_NEXT_GUIDE.md`](./docs/S
 - [x] **Phase 1B:** Split frontend JS/CSS into ES/CSS modules under `src/frontend/`, esbuild bundle step (`scripts/build_frontend.mjs`), self-hosted tabular Inter + Playfair Display WOFF2, strict CSP with hashed pre-paint script.
 - [x] **Phase 2:** CSS Grid app shell with unified resizable Right Dock (`Copilot | Videos | Music | Markets | Book | Tape`), container-query cards, 125px compact deck, 48px toolbar, media panes/players and zero-empty-space chart/queue layouts.
 - [x] **Phase 3:** Full `#0b0b0b` obsidian token ladder, scheme-aware SMC zones & high-contrast footprint cells, uniform chat/overlay surfaces, matte WebGL flag shader (`uExposure`), structured Sika brief cards, vendor-clean copy, single audio arbitration bus and chat UX polish.
-- [ ] **Phase 4–5:** Mobile `viewport-fit=cover` / landscape rules, WCAG 2.2 AA polish, `prefers-contrast` / `forced-colors`, full keyboard accessibility, `Intl.NumberFormat`.
-- [ ] **Phase 6–7:** Automated CI (`gitleaks`, `ruff`, `pytest`, canvas contrast checks, Playwright + `axe`), expanded PQC/contract tests, and full contributor docs.
+- [x] **Phase 4–5:** Mobile `viewport-fit=cover` / landscape rules, WCAG 2.2 AA polish, `prefers-contrast` / `forced-colors`, full keyboard accessibility, `Intl.NumberFormat`, 56px collapsed phone deck, bottom-sheet cards, Copilot keyboard inset, and zero forced layout reads while panning.
+- [x] **Phase 6–7:** `/healthz` + `/readyz`, `X-Request-ID` + sanitized log tags, bounded upstream retries/timeouts, frontend↔OpenAPI contract tests, CodeQL fix, `gitleaks` + `ruff` + `pytest` + Node checks, Playwright core matrix + pinned `axe-core` AA + throttled CWV CI, PR/issue templates, `.editorconfig`, and [`CHANGELOG.md`](./CHANGELOG.md).
 - [x] **Post-Quantum Security Module:** HPKE vault, ML-DSA-65 signing, encrypted keystore, `/api/security/*`, `#benBar` shield status sheet, CBOM in [`docs/SECURITY_CRYPTO.md`](./docs/SECURITY_CRYPTO.md).
 
 ---
 
 ## Contributing
 
-Contributions are welcome! Please read [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) before opening a pull request.
+Contributions are welcome! Please read [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md), and [`CHANGELOG.md`](./CHANGELOG.md) before opening a pull request.
 
 * Fork the repo and create a branch (`git checkout -b fix/short-description`).
 * Follow **Conventional Commits** (`fix:`, `feat:`, `refactor:`, `test:`, `docs:`, `ci:`).

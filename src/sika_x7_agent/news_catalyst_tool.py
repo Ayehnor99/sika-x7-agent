@@ -35,6 +35,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+from .http_resilience import retrying_adapter
+
 # ========================
 # CONFIG
 # ========================
@@ -113,6 +115,7 @@ OVERVIEW_SPAM_RE = re.compile(
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z!][^>]*>")
 
 SESSION = requests.Session()
+SESSION.mount("https://", retrying_adapter())
 SESSION.headers.update({"User-Agent": "sikaX7-Catalyst/1.2"})
 _DB_LOCK = threading.Lock()
 _LAST_RSS_POLL = 0.0
