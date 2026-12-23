@@ -1109,6 +1109,9 @@ def create_app(
                 ),
             },
         }
+        for media_key in ("videos", "music"):
+            if isinstance(out.get(media_key), dict):
+                payload[media_key] = out[media_key]
         if personal:
             payload.update({
                 "screen_markdown": out["reply"],

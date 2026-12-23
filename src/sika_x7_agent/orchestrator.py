@@ -109,6 +109,11 @@ class AgentService:
                 video_db = str(
                     Path(settings.db_path).expanduser().resolve().parent / "video_pulse.db"
                 )
+            planner_model = (
+                settings.judge_model.split(":", 1)[1]
+                if str(settings.judge_model).startswith("openrouter:")
+                else ""
+            )
             vpt.configure_video_pulse(
                 db_path=video_db,
                 youtube_api_key=(
@@ -122,6 +127,13 @@ class AgentService:
                     if settings.tavily_api_key is not None
                     else ""
                 ),
+                planner_api_key=(
+                    settings.openrouter_api_key.get_secret_value()
+                    if settings.openrouter_api_key is not None
+                    else ""
+                ),
+                planner_api_base=settings.openrouter_api_base,
+                planner_model=planner_model,
             )
         except Exception:  # noqa: BLE001 - media cache is optional
             pass
@@ -1655,6 +1667,12 @@ class AgentService:
         out["tier"] = int(out.get("tier", 1) or 1)
         out["model_slug"] = model_slug(out["model"])
         if music_ctx is not None:
+            try:
+                from . import video_pulse_tool as _vpt
+
+                music_ctx = _vpt.sanitize_ui_payload(music_ctx)
+            except Exception:  # noqa: BLE001
+                pass
             out["music"] = music_ctx
             self.ledger.add_audit(
                 "media_music",
@@ -1666,6 +1684,12 @@ class AgentService:
                 },
             )
         if video_ctx is not None:
+            try:
+                from . import video_pulse_tool as _vpt
+
+                video_ctx = _vpt.sanitize_ui_payload(video_ctx)
+            except Exception:  # noqa: BLE001
+                pass
             out["videos"] = video_ctx
             if video_ctx.get("videos"):
                 self.ledger.add_audit(

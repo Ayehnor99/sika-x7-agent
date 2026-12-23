@@ -1,5 +1,6 @@
 // TA drawing toolkit (canvas overlays, hit-testing, palette, bookings UI).
 import { ICONS, setIcon } from './icons.js';
+import { errTextFromBody } from './errors.js';
 
 
 export const SikaDrawings = (() => {

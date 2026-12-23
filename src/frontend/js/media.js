@@ -1,5 +1,6 @@
 // btc_lord shared media card module (flag canvas, YouTube Pulse, music).
 import { setIcon } from './icons.js';
+import { mapErrorCode, errTextFromBody } from './errors.js';
 
 /* btc_lord shared media card — Flag (WebGL 4K cloth) · Videos (YouTube Pulse) · Music
    Self-contained: reads the session API key from sessionStorage, never stores secrets. */
@@ -640,16 +641,23 @@ import { setIcon } from './icons.js';
     } catch (e) { /* ignore */ }
   }
 
+  let modeSyncing = false;
   function setMode(mode) {
     if (mode !== 'flag' && mode !== 'videos' && mode !== 'music') mode = 'flag';
-    state.mode = mode;
-    bar.dataset.mediaMode = mode;
-    updateExpandBtn();
-    if (mode === 'videos') { syncCoinChip(); if (!state.feedLoaded) loadFeed(state.feedMode); }
-    if (mode === 'music') { if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
-    syncMusicTab();
-    syncNowPlaying();
-    requestAnimationFrame(resizeFlag);
+    if (modeSyncing) return;
+    modeSyncing = true;
+    try {
+      state.mode = mode;
+      bar.dataset.mediaMode = mode;
+      updateExpandBtn();
+      if (mode === 'videos') { syncCoinChip(); openDockMedia('videos'); if (!state.feedLoaded) loadFeed(state.feedMode); }
+      if (mode === 'music') { openDockMedia('music'); if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
+      syncMusicTab();
+      syncNowPlaying();
+      requestAnimationFrame(resizeFlag);
+    } finally {
+      modeSyncing = false;
+    }
   }
 
   function toggleExpand() {

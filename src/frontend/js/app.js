@@ -349,6 +349,7 @@ function applyTheme() {
   const bp = $('#bPanels'); if (bp) bp.classList.toggle('acc-on', !!S.hidePanels);
   const bfc = $('#bFocusChart'); if (bfc) bfc.classList.toggle('on', !!S.hidePanels);
   const pc = $('#pulseCard'); if (pc) pc.classList.toggle('on', S.showPulse !== false);
+  const pd = $('#panelDeck'); if (pd) pd.classList.toggle('no-pulse', S.showPulse === false);
   const sc = $('#smcBar'); if (sc) { sc.classList.add('center-card'); sc.classList.toggle('on', S.showCenter !== false); sc.classList.toggle('fp-mode', S.centerTab === 'fp'); sc.classList.toggle('ta-mode', S.centerTab === 'ta'); }
   const bb = $('#benBar'); if (bb) bb.classList.toggle('on', !!S.benjamin);
   const tp = $('#tPulse'); if (tp) tp.classList.toggle('on', S.showPulse !== false && !S.hidePanels);

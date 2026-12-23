@@ -1987,6 +1987,10 @@
       gap: 12px;
       padding: 5px var(--gutter) 0;
     }
+    .panel-deck.no-pulse,
+    .panel-deck:has(> .pulse-card:not(.on)) {
+      grid-template-columns: minmax(0, 1fr) minmax(240px, clamp(320px, 28vw, 440px));
+    }
     .panel-deck > .pulse-card.on,
     .panel-deck > .smc-bar.on,
     .panel-deck > .ben-bar {
@@ -2004,6 +2008,21 @@
     .panel-deck > .ben-bar {
       padding: 0;
       min-height: 0;
+    }
+    .panel-deck.no-pulse > .ben-bar,
+    .panel-deck:has(> .pulse-card:not(.on)) > .ben-bar {
+      width: 100%;
+      max-width: clamp(320px, 28vw, 440px);
+      justify-self: end;
+    }
+    .panel-deck.no-pulse > .smc-bar.on,
+    .panel-deck:has(> .pulse-card:not(.on)) > .smc-bar.on {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    #smcBar {
+      flex: 1 1 auto;
+      min-width: 0;
     }
     .panel-deck > .smc-bar.on {
       display: grid;

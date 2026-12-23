@@ -47,6 +47,21 @@ YT_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
 DB_PATH = os.getenv("SIKA_VIDEO_DB", "").strip() or "video_pulse.db"
 YT_MAX_DAILY_SEARCH = int(os.getenv("YT_MAX_DAILY_SEARCH", "40") or "40")
+# Optional LLM query planner (OpenAI-compatible, reuses the configured chat model).
+PLANNER_API_KEY = (
+    os.getenv("SIKA_OPENROUTER_API_KEY", "").strip()
+    or os.getenv("OPENROUTER_API_KEY", "").strip()
+)
+PLANNER_API_BASE = (
+    os.getenv("SIKA_OPENROUTER_API_BASE", "https://openrouter.ai/api/v1")
+    or "https://openrouter.ai/api/v1"
+).rstrip("/")
+PLANNER_MODEL = ""  # set by AgentService from SIKA_JUDGE_MODEL when using OpenRouter
+PLANNER_TIMEOUT_S = 4.5
+PLANNER_MAX_TOKENS = 180
+PLANNER_TEMPERATURE = 0.1
+PLANNER_CACHE_TTL_S = 3600
+OEMBED_TIMEOUT_S = 4.0
 
 FEED_POLL_INTERVAL_SEC = 1800       # 30 min autonomous poll
 DISCOVER_INTERVAL_SEC = 6 * 3600    # 1 breaking search.list call every 6h
@@ -118,6 +133,85 @@ _MUSIC_BAD_RE = re.compile(
     re.IGNORECASE,
 )
 _MUSIC_INTENT_RE = re.compile(r"\b(music|song|songs|track|tracks|mix|playlist|beats|lofi|lo-fi|jazz|highlife|afrobeats|amapiano|gospel|instrumental|radio)\b", re.IGNORECASE)
+_MUSIC_FORM_RE = re.compile(r"\b(songs?|mix|playlist|tracks?|beats|instrumental|radio|lofi|lo-fi)\b", re.IGNORECASE)
+DEFAULT_EXCLUDE_TERMS = ["conference", "symposium", "sermon", "lecture", "webinar", "keynote"]
+MUSIC_EXTRA_EXCLUDE_TERMS = (
+    "interview", "panel discussion", "summit", "press conference",
+    "congress", "parliament", "hearing", "debate",
+)
+
+TICKER_ALIASES: dict[str, str] = {
+    "BTC": "Bitcoin BTC",
+    "ETH": "Ethereum ETH",
+    "SOL": "Solana SOL",
+    "XRP": "Ripple XRP",
+    "BNB": "BNB Chain BNB",
+    "DOGE": "Dogecoin DOGE",
+    "UNI": "Uniswap UNI",
+    "FIL": "Filecoin FIL",
+    "TAO": "Bittensor TAO",
+    "WLD": "Worldcoin WLD",
+    "LISTA": "Lista DAO LISTA",
+    "RIVER": "RIVER satUSD RIVER",
+    "FF": "Falcon Finance FF",
+    "MMT": "Momentum Sui MMT",
+    "HYPE": "Hyperliquid HYPE",
+    "INIT": "Initia INIT",
+    "EDEN": "OpenEden EDEN",
+    "GALA": "Gala Games GALA",
+    "VIRTUAL": "Virtuals Protocol VIRTUAL",
+    "FET": "Fetch.ai ASI FET",
+    "PEPE": "PEPE meme coin PEPE",
+    "1000PEPE": "PEPE meme coin 1000PEPE",
+    "1000FLOKI": "FLOKI 1000FLOKI",
+}
+_CRYPTO_CONTEXT_RE = re.compile(
+    r"\b(crypto|cryptocurrency|bitcoin|btc|ethereum|eth|solana|sol|xrp|bnb|doge|"
+    r"altcoin|coin|token|blockchain|defi|stablecoin|perps?|futures?|binance|coinbase|"
+    r"etf|halving|unlock|airdrop|tokenomics|quantum|web3|nft|memecoin|meme coin|"
+    r"liquidation|market|markets|trading|traders?|whales?)\b",
+    re.IGNORECASE,
+)
+_RECENCY_RE = re.compile(
+    r"\b(latest|trending|breaking|recent|today|now|new|this\s+week|just\s+in|live|"
+    r"updat(?:e|es|ed)|right\s+now|current)\b",
+    re.IGNORECASE,
+)
+_QUERY_FILLER_RE = re.compile(
+    r"\b(gimme|give\s+me|show\s+me|find\s+me|pull\s+up|search\s+for|look\s+up|"
+    r"tell\s+me|i\s+want|i\s+need|can\s+you|could\s+you|please|pls|plz|"
+    r"video|videos|clip|clips|youtube|watch|about|on|for|of|some|any|a|an|the|"
+    r"latest|trending|breaking|recent|new|today|right\s+now|now|updat(?:e|es|ed)|"
+    r"stuff|things|whats|what's|happening|going\s+on|me|us|in)\b",
+    re.IGNORECASE,
+)
+_MUSIC_FILLER_RE = re.compile(
+    r"\b(play|put\s+on|throw\s+on|spin|start|give\s+me|i\s+want|want\s+to\s+hear|"
+    r"listen\s+to|need\s+some|some|any|please|pls|plz|me|us|a|an|the|song|songs|"
+    r"music|track|tracks)\b",
+    re.IGNORECASE,
+)
+_PLANNER_SYSTEM_PROMPT = (
+    "You plan concise search queries for a market-research terminal. "
+    "Return ONLY a strict JSON object with exactly these keys: "
+    "yt_query (string, <=160 chars), web_query (string, <=160 chars), "
+    "video_category_id (string '10' for music else null), "
+    "order ('date' or 'relevance'), recent_days (integer 1-60), "
+    "exclude_terms (array of lowercase strings). "
+    "Rules: strip conversational filler and slang into crisp search terms. "
+    "Expand crypto tickers, e.g. BTC -> Bitcoin BTC, ETH -> Ethereum ETH. "
+    "Use active_coin only when the query explicitly mentions that asset or is "
+    "clearly asking about general crypto/market news; never force it into unrelated "
+    "topics such as AI, math, sports or music. "
+    "For news/video queries asking latest, trending, breaking, recent or today: "
+    "order='date' and recent_days=7. Otherwise order='relevance'. "
+    "For music mode: video_category_id must be '10', build a clean artist/genre/mood "
+    "query ending in songs/mix when natural (e.g. 'Ghana gospel worship songs mix'), "
+    "order='relevance', and exclude conferences, sermons, interviews and lectures "
+    "unless the user explicitly asks for them. "
+    "web_query is a clean web-search query for a short news brief; never include "
+    "provider names, keys, URLs or markdown. Return JSON only."
+)
 
 
 def _clean_display_text(value: Any) -> Any:
@@ -129,14 +223,305 @@ def _clean_display_text(value: Any) -> Any:
     return out
 
 
+_PROVIDER_KEY_RENAMES = {"tavily": "web", "tavily_configured": "web_configured"}
+_PROVIDER_KEY_RE = re.compile(r"tavily|openrouter|deepseek|gemini|groq", re.IGNORECASE)
+
+
 def _sanitize_payload(value: Any) -> Any:
     if isinstance(value, str):
         return _clean_display_text(value)
     if isinstance(value, list):
         return [_sanitize_payload(v) for v in value]
     if isinstance(value, dict):
-        return {k: _sanitize_payload(v) for k, v in value.items()}
+        out: dict[Any, Any] = {}
+        for k, v in value.items():
+            key = _PROVIDER_KEY_RENAMES.get(str(k), k) if isinstance(k, str) else k
+            if isinstance(key, str) and _PROVIDER_KEY_RE.search(key):
+                continue
+            if key in out and key != k:
+                continue
+            out[key] = _sanitize_payload(v)
+        return out
     return value
+
+
+def _norm_coin(value: str | None) -> str:
+    raw = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+    for suffix in ("USDT", "USDC", "BUSD"):
+        if raw.endswith(suffix) and len(raw) > len(suffix):
+            return raw[: -len(suffix)]
+    return raw[:20]
+
+
+def _ticker_alias(ticker: str) -> str:
+    t = _norm_coin(ticker)
+    if not t:
+        return ""
+    if t in TICKER_ALIASES:
+        return TICKER_ALIASES[t]
+    proj = _project_name_for(t)
+    if proj and proj.lower() not in (t.lower(), f"{t.lower()} token"):
+        return f"{proj} {t}"
+    return t
+
+
+def _expand_tickers(text: str) -> str:
+    def _repl(m: re.Match[str]) -> str:
+        tok = m.group(0)
+        alias = _ticker_alias(tok)
+        if not alias or alias.upper() == tok.upper():
+            return alias or tok
+        prefix = text[: m.start()].lower()
+        proj = alias.rsplit(" ", 1)[0].lower()
+        if proj and prefix.endswith(proj + " "):
+            return tok.upper()
+        return alias
+
+    pattern = "|".join(sorted((re.escape(k) for k in TICKER_ALIASES), key=len, reverse=True))
+    return re.sub(rf"\b(?:{pattern})\b", _repl, text, flags=re.IGNORECASE)
+
+
+def _clean_plan_query(text: str, max_chars: int = 160) -> str:
+    out = re.sub(r"\bbreak\s+through\b", "breakthrough", str(text or ""), flags=re.IGNORECASE)
+    out = out.replace("\x00", " ")
+    out = re.sub(r"[^A-Za-z0-9.$%/#+\-\s]", " ", out)
+    out = re.sub(r"\s+", " ", out).strip(" .!?,;:-")
+    return out[:max_chars].strip()
+
+
+def _fallback_query_plan(user_query: str, mode: str, active_coin: str | None) -> dict[str, Any]:
+    raw = re.sub(r"\s+", " ", str(user_query or "").strip())[:400]
+    is_music = mode == "music"
+    ticker = _norm_coin(active_coin)
+    active_alias = _ticker_alias(ticker) if ticker else ""
+    recent = bool(_RECENCY_RE.search(raw))
+    if is_music:
+        text = _clean_plan_query(_MUSIC_FILLER_RE.sub(" ", raw))
+        text = _expand_tickers(text)
+        if not text:
+            text = DEFAULT_MUSIC_QUERY
+        if not _MUSIC_FORM_RE.search(text):
+            text = f"{text} songs mix"
+        yt_query = _clean_plan_query(text) or DEFAULT_MUSIC_QUERY
+        web_query = yt_query
+        return {
+            "yt_query": yt_query,
+            "web_query": web_query,
+            "video_category_id": "10",
+            "order": "relevance",
+            "recent_days": 30,
+            "exclude_terms": list(DEFAULT_EXCLUDE_TERMS),
+        }
+
+    expanded = _expand_tickers(raw)
+    text = _clean_plan_query(_QUERY_FILLER_RE.sub(" ", expanded))
+    if ticker and active_alias:
+        raw_l = raw.lower()
+        active_mentioned = bool(
+            re.search(rf"\b{re.escape(ticker)}\b", raw, re.I)
+            or (active_alias.rsplit(" ", 1)[0] and active_alias.rsplit(" ", 1)[0].lower() in raw_l)
+        )
+        other_mentioned = any(
+            other != ticker and re.search(rf"\b{re.escape(other)}\b", raw, re.I)
+            for other in TICKER_ALIASES
+        )
+        if not active_mentioned and not other_mentioned and (not raw or _CRYPTO_CONTEXT_RE.search(raw)):
+            text = f"{active_alias} {text}".strip()
+    text = _clean_plan_query(text) or (_clean_plan_query(active_alias) or "crypto market news")
+    if re.search(r"\bnews\b", text, re.I):
+        rest = re.sub(r"\bnews\b", " ", text, flags=re.I)
+        rest = _clean_plan_query(rest)
+        text = f"{rest} news".strip() if rest else "news"
+    return {
+        "yt_query": text,
+        "web_query": text,
+        "video_category_id": None,
+        "order": "date" if recent else "relevance",
+        "recent_days": 7 if recent else 30,
+        "exclude_terms": list(DEFAULT_EXCLUDE_TERMS),
+    }
+
+
+def _normalize_plan(raw: Any, fallback: dict[str, Any], mode: str) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return fallback
+    yt_q = _clean_plan_query(str(raw.get("yt_query") or ""), 160)
+    web_q = _clean_plan_query(str(raw.get("web_query") or ""), 160)
+    order = str(raw.get("order") or "").strip().lower()
+    if order not in ("date", "relevance"):
+        order = fallback["order"]
+    try:
+        recent_days = int(raw.get("recent_days"))
+    except (TypeError, ValueError):
+        recent_days = fallback["recent_days"]
+    recent_days = max(1, min(60, recent_days))
+    terms_raw = raw.get("exclude_terms")
+    terms: list[str] = []
+    if isinstance(terms_raw, (list, tuple)):
+        for term in terms_raw:
+            t = re.sub(r"\s+", " ", str(term or "").strip().lower())[:30]
+            if t and re.fullmatch(r"[a-z0-9 ]{2,30}", t) and t not in terms:
+                terms.append(t)
+            if len(terms) >= 12:
+                break
+    if not terms:
+        terms = list(fallback["exclude_terms"])
+    if mode == "music":
+        video_category_id: str | None = "10"
+    else:
+        video_category_id = None
+    return {
+        "yt_query": yt_q or fallback["yt_query"],
+        "web_query": web_q or fallback["web_query"],
+        "video_category_id": video_category_id,
+        "order": order,
+        "recent_days": recent_days,
+        "exclude_terms": terms,
+    }
+
+
+def _planner_post(payload: dict[str, Any]) -> dict[str, Any]:
+    r = _get_session().post(
+        f"{PLANNER_API_BASE}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {PLANNER_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=PLANNER_TIMEOUT_S,
+    )
+    r.raise_for_status()
+    data = r.json()
+    return data if isinstance(data, dict) else {}
+
+
+def _call_plan_llm(user_query: str, mode: str, active_coin: str | None) -> Any | None:
+    if not (PLANNER_API_KEY and PLANNER_API_BASE and PLANNER_MODEL):
+        return None
+    try:
+        data = _planner_post(
+            {
+                "model": PLANNER_MODEL,
+                "messages": [
+                    {"role": "system", "content": _PLANNER_SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {
+                                "user_query": str(user_query or "")[:400],
+                                "mode": mode,
+                                "active_coin": active_coin or "",
+                            },
+                            separators=(",", ":"),
+                        ),
+                    },
+                ],
+                "temperature": PLANNER_TEMPERATURE,
+                "max_tokens": PLANNER_MAX_TOKENS,
+                "response_format": {"type": "json_object"},
+                "reasoning": {"enabled": False},
+            }
+        )
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if not isinstance(choices, list) or not choices:
+            return None
+        msg = (choices[0] or {}).get("message") if isinstance(choices[0], dict) else None
+        if not isinstance(msg, dict):
+            return None
+        content = msg.get("content")
+        if isinstance(content, list):
+            content = "".join(
+                str(part.get("text") or "")
+                for part in content
+                if isinstance(part, dict)
+            )
+        if not isinstance(content, str):
+            return None
+        text = content.strip()
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE).strip()
+        if not text.startswith("{"):
+            i, j = text.find("{"), text.rfind("}")
+            if i >= 0 and j > i:
+                text = text[i : j + 1]
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception as exc:  # noqa: BLE001 - planner must never break search
+        log.warning("video query planner fallback: %s", type(exc).__name__)
+        return None
+
+
+_PLAN_CACHE: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
+_PLAN_LOCK = threading.Lock()
+
+
+def plan_search_query(
+    user_query: str, mode: str = "video", active_coin: str | None = None
+) -> dict[str, Any]:
+    """Return a compact search plan; LLM-planned with deterministic keyword fallback."""
+    m = "music" if str(mode or "").strip().lower() == "music" else "video"
+    raw = re.sub(r"\s+", " ", str(user_query or "").strip())[:400]
+    fallback = _fallback_query_plan(raw, m, active_coin)
+    if not (PLANNER_API_KEY and PLANNER_API_BASE and PLANNER_MODEL):
+        return fallback
+    key = (raw.lower(), m, _norm_coin(active_coin))
+    now = time.time()
+    with _PLAN_LOCK:
+        hit = _PLAN_CACHE.get(key)
+        if hit and now - hit[0] < PLANNER_CACHE_TTL_S:
+            return dict(hit[1])
+    parsed = _call_plan_llm(raw, m, active_coin)
+    plan = _normalize_plan(parsed, fallback, m)
+    if parsed is not None:
+        with _PLAN_LOCK:
+            if len(_PLAN_CACHE) >= 256:
+                _PLAN_CACHE.clear()
+            _PLAN_CACHE[key] = (now, plan)
+    return plan
+
+
+def _music_excluded_terms(query: str, exclude_terms: list[str] | None = None) -> list[str]:
+    terms = list(DEFAULT_EXCLUDE_TERMS) + list(MUSIC_EXTRA_EXCLUDE_TERMS)
+    if exclude_terms:
+        terms.extend(str(t) for t in exclude_terms)
+    q = str(query or "").lower()
+    out: list[str] = []
+    for term in terms:
+        t = re.sub(r"\s+", " ", str(term or "").strip().lower())[:30]
+        if t and t not in q and t not in out:
+            out.append(t)
+    return out
+
+
+def _music_item_allowed(item: dict[str, Any], query: str, exclude_terms: list[str] | None = None) -> bool:
+    text = f"{item.get('title') or ''} {item.get('ch') or ''}"
+    for term in _music_excluded_terms(query, exclude_terms):
+        if re.search(rf"\b{re.escape(term)}\b", text, flags=re.IGNORECASE):
+            return False
+    return True
+
+
+def _extract_youtube_id(url: str) -> str | None:
+    try:
+        parsed = urlparse(str(url or "").strip())
+    except Exception:  # noqa: BLE001
+        return None
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower().removeprefix("www.").removeprefix("m.")
+    if host == "youtu.be":
+        seg = parsed.path.strip("/").split("/")
+        if len(seg) == 1 and _VIDEO_ID_RE.fullmatch(seg[0]):
+            return seg[0]
+        return None
+    if host in ("youtube.com", "music.youtube.com"):
+        if parsed.path.rstrip("/") != "/watch":
+            return None
+        from urllib.parse import parse_qs
+
+        vals = parse_qs(parsed.query).get("v") or []
+        if len(vals) == 1 and _VIDEO_ID_RE.fullmatch(vals[0]):
+            return vals[0]
+    return None
 
 
 def _oembed_video(vid: str) -> dict[str, Any] | None:
@@ -152,7 +537,7 @@ def _oembed_video(vid: str) -> dict[str, Any] | None:
         r = _get_session().get(
             "https://www.youtube.com/oembed",
             params={"url": f"https://www.youtube.com/watch?v={vid}", "format": "json"},
-            timeout=6,
+            timeout=OEMBED_TIMEOUT_S,
         )
         if r.status_code == 200:
             j = r.json()
@@ -168,12 +553,23 @@ def _oembed_video(vid: str) -> dict[str, Any] | None:
     return meta
 
 
-def _is_music_result(item: dict[str, Any], query: str) -> bool:
-    title = str(item.get("title") or "")
-    ch = str(item.get("ch") or "")
-    if _MUSIC_BAD_RE.search(title) or _MUSIC_BAD_RE.search(ch):
-        return bool(_MUSIC_BAD_RE.search(query))
-    return True
+def _oembed_many(vids: list[str]) -> dict[str, dict[str, Any] | None]:
+    ids = [v for v in dict.fromkeys(vids) if _VIDEO_ID_RE.fullmatch(str(v or ""))]
+    if not ids:
+        return {}
+    if len(ids) == 1:
+        return {ids[0]: _oembed_video(ids[0])}
+    try:
+        with ThreadPoolExecutor(max_workers=min(4, len(ids))) as pool:
+            return dict(zip(ids, pool.map(_oembed_video, ids), strict=False))
+    except Exception:  # noqa: BLE001
+        return {vid: _oembed_video(vid) for vid in ids}
+
+
+def _is_music_result(
+    item: dict[str, Any], query: str, exclude_terms: list[str] | None = None
+) -> bool:
+    return _music_item_allowed(item, query, exclude_terms)
 
 
 def sanitize_ui_payload(value: Any) -> Any:
@@ -269,6 +665,35 @@ def _get_conn(db_path: str | None = None) -> sqlite3.Connection:
 _CONN = _get_conn()
 
 
+def _sanitize_cached_db() -> None:
+    """Purge legacy provider labels from cached videos and query payloads."""
+    try:
+        with _DB_LOCK:
+            _CONN.execute(
+                "UPDATE yt_videos SET channel_title='YouTube' WHERE channel_title LIKE '%Tavily%'"
+            )
+            _CONN.execute(
+                "UPDATE yt_videos SET title=replace(title,'YouTube (Tavily)','YouTube') "
+                "WHERE title LIKE '%YouTube (Tavily)%'"
+            )
+            _CONN.execute("UPDATE yt_videos SET tag='WEB' WHERE UPPER(tag)='TAVILY'")
+            rows = _CONN.execute("SELECT q_key, payload_json FROM yt_query_cache").fetchall()
+            for q_key, payload_raw in rows:
+                try:
+                    payload = json.loads(payload_raw)
+                except Exception:  # noqa: BLE001
+                    continue
+                clean = _sanitize_payload(payload)
+                if clean != payload:
+                    _CONN.execute(
+                        "UPDATE yt_query_cache SET payload_json=? WHERE q_key=?",
+                        (json.dumps(clean, separators=(",", ":"), ensure_ascii=False), q_key),
+                    )
+            _CONN.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def configure_video_pulse(
     *,
     db_path: str | None = None,
@@ -277,10 +702,14 @@ def configure_video_pulse(
     tavily_api_key: str | None = None,
     yt_api_base: str | None = None,
     tavily_api_base: str | None = None,
+    planner_api_key: str | None = None,
+    planner_api_base: str | None = None,
+    planner_model: str | None = None,
 ) -> None:
     """Apply runtime settings (server-side only) and reopen the cache DB if needed."""
     global DB_PATH, YT_API_KEY, YT_MAX_DAILY_SEARCH, TAVILY_API_KEY, _CONN
     global YT_API_BASE, TAVILY_API_BASE
+    global PLANNER_API_KEY, PLANNER_API_BASE, PLANNER_MODEL
     with _DB_LOCK:
         if youtube_api_key is not None:
             YT_API_KEY = str(youtube_api_key).strip()
@@ -292,27 +721,15 @@ def configure_video_pulse(
             YT_API_BASE = str(yt_api_base).rstrip("/")
         if tavily_api_base:
             TAVILY_API_BASE = str(tavily_api_base).rstrip("/")
-        try:
-            with _DB_LOCK:
-                _CONN.execute(
-                    "UPDATE yt_videos SET channel_title='YouTube' WHERE channel_title LIKE '%Tavily%'"
-                )
-                _CONN.execute("UPDATE yt_videos SET tag='WEB' WHERE tag='TAVILY'")
-                rows = _CONN.execute("SELECT q_key, payload_json FROM yt_query_cache").fetchall()
-                for q_key, payload_raw in rows:
-                    try:
-                        payload = json.loads(payload_raw)
-                    except Exception:  # noqa: BLE001
-                        continue
-                    clean = _sanitize_payload(payload)
-                    if clean != payload:
-                        _CONN.execute(
-                            "UPDATE yt_query_cache SET payload_json=? WHERE q_key=?",
-                            (json.dumps(clean, separators=(",", ":"), ensure_ascii=False), q_key),
-                        )
-                _CONN.commit()
-        except Exception:  # noqa: BLE001
-            pass
+        if planner_api_key is not None:
+            PLANNER_API_KEY = str(planner_api_key).strip()
+        if planner_api_base is not None:
+            PLANNER_API_BASE = str(planner_api_base).rstrip("/")
+        if planner_model is not None:
+            PLANNER_MODEL = str(planner_model).strip()
+        with _PLAN_LOCK:
+            _PLAN_CACHE.clear()
+        _sanitize_cached_db()
         if db_path:
             new_path = str(db_path)
             if new_path != DB_PATH or new_path == ":memory:":
@@ -322,6 +739,7 @@ def configure_video_pulse(
                 except Exception:  # noqa: BLE001
                     pass
                 _CONN = _get_conn()
+                _sanitize_cached_db()
 
 
 def _today_utc() -> str:
@@ -848,9 +1266,8 @@ def search_tavily(
         title = _clean_title(str(res.get("title") or "").replace(" - YouTube", ""), limit=120)
         snippet = _clean_title(str(res.get("content") or ""), limit=220)
         domain = parsed.netloc.replace("www.", "")
-        m = YT_ID_RE.search(url)
-        if m:
-            vid = m.group(1)
+        vid = _extract_youtube_id(url)
+        if vid:
             if vid not in raw_yt_map and title and not CLICKBAIT_RE.search(title):
                 raw_yt_map[vid] = {
                     "id": vid,
@@ -884,8 +1301,9 @@ def search_tavily(
                 tavily_videos = [_format_ui_video(v) for v in hyd]
         if not tavily_videos:
             verified: list[dict] = []
+            metas = _oembed_many(list(raw_yt_map.keys()))
             for vid, item in raw_yt_map.items():
-                meta = _oembed_video(vid)
+                meta = metas.get(vid)
                 if not meta:
                     continue
                 enriched = dict(item)
@@ -906,9 +1324,16 @@ def search_tavily(
     }
 
 
-def _tavily_youtube_fallback(full_query: str) -> list[dict]:
-    res = search_tavily(full_query, max_results=6, youtube_only=True)
-    return (res.get("videos") or [])[:MAX_RESULTS_FOR_LLM]
+def _tavily_youtube_fallback(
+    full_query: str,
+    limit: int | None = None,
+    time_range: str = "week",
+) -> list[dict]:
+    lim = max(1, min(int(limit or MAX_RESULTS_FOR_LLM), 10))
+    res = search_tavily(
+        full_query, time_range=time_range, max_results=max(6, lim), youtube_only=True
+    )
+    return (res.get("videos") or [])[:lim]
 
 
 def _search_youtube_api_direct(
@@ -916,8 +1341,10 @@ def _search_youtube_api_direct(
     q_key: str,
     max_results: int = 6,
     force_refresh: bool = False,
+    plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Queries 12h cache -> YouTube search.list + hydrate -> local desk fallback."""
+    plan = plan or _fallback_query_plan(full_q, "video", None)
     if not force_refresh:
         with _DB_LOCK:
             row = _CONN.execute(
@@ -929,8 +1356,9 @@ def _search_youtube_api_direct(
             except Exception:  # noqa: BLE001
                 cached = {}
             if isinstance(cached, dict) and cached.get("videos"):
+                cached = _sanitize_payload(cached)
                 cached["cached"] = True
-                cached["videos"] = cached["videos"][:max_results]
+                cached["videos"] = _normalize_cached_videos(cached["videos"][:max_results])
                 return cached
 
     videos: list[dict] = []
@@ -938,22 +1366,23 @@ def _search_youtube_api_direct(
     yt_error = ""
 
     if _can_yt_search():
-        pub_after = (datetime.now(UTC) - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        recent_days = max(1, min(int(plan.get("recent_days") or 21), 60))
+        pub_after = (datetime.now(UTC) - timedelta(days=recent_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        order = "date" if str(plan.get("order") or "") == "date" else "relevance"
         try:
-            sd = _yt_get(
-                "search",
-                {
-                    "part": "snippet",
-                    "q": full_q,
-                    "type": "video",
-                    "videoEmbeddable": "true",
-                    "relevanceLanguage": "en",
-                    "publishedAfter": pub_after,
-                    "order": "relevance",
-                    "maxResults": max(8, max_results),
-                },
-                is_search=True,
-            )
+            search_params: dict[str, Any] = {
+                "part": "snippet",
+                "q": full_q,
+                "type": "video",
+                "videoEmbeddable": "true",
+                "relevanceLanguage": "en",
+                "publishedAfter": pub_after,
+                "order": order,
+                "maxResults": max(8, max_results),
+            }
+            if plan.get("video_category_id"):
+                search_params["videoCategoryId"] = str(plan["video_category_id"])
+            sd = _yt_get("search", search_params, is_search=True)
             vids_raw = [str((it.get("id") or {}).get("videoId") or "") for it in (sd.get("items") or [])]
             hyd = _hydrate_videos(vids_raw, skip_shorts=True)
             if hyd:
@@ -1068,56 +1497,119 @@ def manual_search(
     force_youtube: bool = False,
     max_results: int = 6,
 ) -> dict[str, Any]:
-    """Manual UI search: YouTube API for videos; optionally fires Tavily in parallel."""
+    """Manual UI search: planned YouTube search + optional resilient web brief."""
     max_results = max(1, min(int(max_results or 6), 10))
-    full_q, q_key = _build_query_parts(query, coin)
+    plan = plan_search_query(query, mode="video", active_coin=coin)
+    yt_q = str(plan.get("yt_query") or "").strip() or "crypto market news"
+    web_q = str(plan.get("web_query") or yt_q).strip() or yt_q
+    q_key = f"video2:{_norm_coin(coin)}:{yt_q.lower()}::{web_q.lower()}"
     tavily_res: dict[str, Any] | None = None
 
     if fire_tavily:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            yt_future = pool.submit(_search_youtube_api_direct, full_q, q_key, max_results, force_youtube)
-            tv_future = pool.submit(search_tavily, full_q, "week", 6, False)
-            yt_res = yt_future.result()
-            tavily_res = tv_future.result()
+            yt_future = pool.submit(
+                _search_youtube_api_direct, yt_q, q_key, max_results, force_youtube, plan
+            )
+            tv_future = pool.submit(search_tavily, web_q, "week", 6, False)
+            try:
+                yt_res = yt_future.result()
+            except Exception as exc:  # noqa: BLE001 - a video call failure must not kill the brief
+                log.warning("video search failed: %s", type(exc).__name__)
+                yt_res = {
+                    "q": yt_q,
+                    "src": "none",
+                    "cached": False,
+                    "error": "youtube_search_failed",
+                    "videos": [],
+                }
+            try:
+                tavily_res = tv_future.result()
+            except Exception as exc:  # noqa: BLE001 - a brief failure must not hide videos
+                log.warning("web brief failed: %s", type(exc).__name__)
+                tavily_res = {
+                    "fired": True,
+                    "ok": False,
+                    "error": "web_search_failed",
+                    "query": web_q,
+                    "answer": "",
+                    "results": [],
+                    "videos": [],
+                }
     else:
-        yt_res = _search_youtube_api_direct(full_q, q_key, max_results, force_youtube)
+        try:
+            yt_res = _search_youtube_api_direct(
+                yt_q, q_key, max_results, force_youtube, plan
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("video search failed: %s", type(exc).__name__)
+            yt_res = {
+                "q": yt_q,
+                "src": "none",
+                "cached": False,
+                "error": "youtube_search_failed",
+                "videos": [],
+            }
+
+    # Clean YouTube-restricted web fallback whenever YouTube search has no videos.
+    fallback_res: dict[str, Any] | None = None
+    if not (yt_res.get("videos") or []) and TAVILY_API_KEY:
+        try:
+            fallback_res = search_tavily(
+                yt_q, time_range="week", max_results=max(6, max_results), youtube_only=True
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("web video fallback failed: %s", type(exc).__name__)
+            fallback_res = None
 
     merged_videos: list[dict] = []
     seen_ids: set[str] = set()
-    for v in yt_res.get("videos") or []:
-        if v.get("id") and v["id"] not in seen_ids:
-            seen_ids.add(v["id"])
-            merged_videos.append(v)
 
+    def _merge(items: list[dict] | None) -> None:
+        for v in items or []:
+            vid = str(v.get("id") or "")
+            if vid and vid not in seen_ids and _VIDEO_ID_RE.fullmatch(vid):
+                seen_ids.add(vid)
+                merged_videos.append(v)
+
+    _merge(yt_res.get("videos"))
     if tavily_res and tavily_res.get("videos"):
-        for v in tavily_res["videos"]:
-            if v.get("id") and v["id"] not in seen_ids:
-                seen_ids.add(v["id"])
-                merged_videos.append(v)
-
-    if fire_tavily and not merged_videos and TAVILY_API_KEY:
-        for v in _tavily_youtube_fallback(full_q):
-            if v.get("id") and v["id"] not in seen_ids:
-                seen_ids.add(v["id"])
-                merged_videos.append(v)
+        _merge(tavily_res["videos"])
+    if fallback_res and fallback_res.get("videos"):
+        _merge(fallback_res["videos"])
 
     src = yt_res.get("src", "none")
     if fire_tavily:
         src = f"{src}+web" if src != "none" else "web"
+    elif src == "none" and merged_videos:
+        src = "web"
+
+    brief: dict[str, Any] | None = None
+    if fire_tavily:
+        try:
+            brief = _brief_from_search(tavily_res, web_q)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("brief build failed: %s", type(exc).__name__)
+            brief = {
+                "headline": "Web context is unavailable right now.",
+                "points": [],
+                "caveat": "Videos are still available below.",
+                "sources": [],
+                "as_of": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                "error": "web_search_failed",
+            }
 
     return {
         "ok": bool(merged_videos),
-        "q": full_q,
+        "q": web_q,
         "coin": coin.strip().upper() if coin and coin.strip() else None,
         "src": src,
         "cached": bool(yt_res.get("cached", False)),
         "yt_error": yt_res.get("error", ""),
         "videos": _normalize_cached_videos(merged_videos[:max_results]),
         "tavily": tavily_res,
-        "brief": _brief_from_search(tavily_res, full_q) if fire_tavily else None,
+        "brief": brief,
         "usage": get_yt_usage_today(),
     }
-
 
 def find_videos(
     query: str,
@@ -1127,10 +1619,13 @@ def find_videos(
 ) -> dict[str, Any]:
     """On-demand finder for btc_lord chat.
 
-    Waterfall: 12h cache -> local desk videos -> YouTube search.list -> Tavily.
+    Waterfall: 12h cache -> local desk videos -> planned YouTube search -> web fallback.
     """
     max_results = max(1, min(int(max_results or MAX_RESULTS_FOR_LLM), 6))
-    full_q, q_key = _build_query_parts(query, coin)
+    plan = plan_search_query(query, mode="video", active_coin=coin)
+    yt_q = str(plan.get("yt_query") or "").strip() or "crypto market news"
+    web_q = str(plan.get("web_query") or yt_q).strip() or yt_q
+    q_key = f"video2:{_norm_coin(coin)}:{yt_q.lower()}::{web_q.lower()}"
 
     if not force_refresh:
         with _DB_LOCK:
@@ -1143,12 +1638,16 @@ def find_videos(
             except Exception:  # noqa: BLE001
                 cached = {}
             if isinstance(cached, dict):
+                cached = _sanitize_payload(cached)
                 cached["cached"] = True
-                cached["videos"] = (cached.get("videos") or [])[:max_results]
+                cached["videos"] = _normalize_cached_videos(
+                    (cached.get("videos") or [])[:max_results]
+                )
                 return cached
 
     local_hits: list[dict] = []
-    match_terms = [t.lower() for t in re.findall(r"[A-Za-z0-9]{3,}", coin or query)]
+    match_src = f"{yt_q} {web_q}".lower()
+    match_terms = [t.lower() for t in re.findall(r"[A-Za-z0-9]{3,}", match_src)]
     if match_terms:
         with _DB_LOCK:
             rows = _CONN.execute(
@@ -1183,38 +1682,39 @@ def find_videos(
     videos = local_hits[:max_results]
 
     if len(videos) < 2 and _can_yt_search():
-        pub_after = (datetime.now(UTC) - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        recent_days = max(1, min(int(plan.get("recent_days") or 14), 60))
+        pub_after = (datetime.now(UTC) - timedelta(days=recent_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        order = "date" if str(plan.get("order") or "") == "date" else "relevance"
         try:
-            sd = _yt_get(
-                "search",
-                {
-                    "part": "snippet",
-                    "q": full_q,
-                    "type": "video",
-                    "videoEmbeddable": "true",
-                    "relevanceLanguage": "en",
-                    "publishedAfter": pub_after,
-                    "order": "relevance",
-                    "maxResults": 8,
-                },
-                is_search=True,
-            )
+            search_params: dict[str, Any] = {
+                "part": "snippet",
+                "q": yt_q,
+                "type": "video",
+                "videoEmbeddable": "true",
+                "relevanceLanguage": "en",
+                "publishedAfter": pub_after,
+                "order": order,
+                "maxResults": 8,
+            }
+            if plan.get("video_category_id"):
+                search_params["videoCategoryId"] = str(plan["video_category_id"])
+            sd = _yt_get("search", search_params, is_search=True)
             vids_raw = [str((it.get("id") or {}).get("videoId") or "") for it in (sd.get("items") or [])]
             hyd = _hydrate_videos(vids_raw, skip_shorts=True)
             if hyd:
                 _save_videos(hyd)
                 src = "youtube_api"
                 videos = [_format_ui_video(v) for v in hyd[:max_results]]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.warning("chat video search failed: %s", type(exc).__name__)
 
     if not videos and TAVILY_API_KEY:
-        fb = _tavily_youtube_fallback(full_q)
+        fb = _tavily_youtube_fallback(yt_q, limit=max_results, time_range="week")
         if fb:
             src = "web_fallback"
             videos = fb[:max_results]
 
-    payload = {"q": full_q, "src": src, "cached": False, "videos": videos}
+    payload = {"q": web_q, "src": src, "cached": False, "videos": _normalize_cached_videos(videos)}
     with _DB_LOCK:
         _CONN.execute(
             "INSERT OR REPLACE INTO yt_query_cache (q_key, payload_json, fetched_at) VALUES (?, ?, ?)",
@@ -1222,7 +1722,6 @@ def find_videos(
         )
         _CONN.commit()
     return payload
-
 
 # ========================
 # MUSIC FOR TRADING
@@ -1234,16 +1733,15 @@ def music_stations() -> list[dict[str, str]]:
 def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
     """Find embeddable music / music videos (YouTube Music category 10).
 
-    Empty query falls back to the calm default station. Uses the same 12h cache,
-    search cap and Tavily fallback as the video finder.
+    Empty query falls back to the calm default station. Uses the LLM query planner,
+    12h cache, search cap and an embeddability-verified web fallback.
     """
     max_results = max(1, min(int(max_results or 8), 12))
-    q_clean = re.sub(r"^(?:please\s+|some\s+|me\s+)+", "", (query or "").strip(), flags=re.I)
-    q_clean = re.sub(r"\b(?:music|songs?)\s+please\b", "", q_clean, flags=re.I).strip(" .!?")
-    q_clean = re.sub(r"\s+", " ", q_clean)[:120]
-    q = q_clean or DEFAULT_MUSIC_QUERY
-    music_q = q if _MUSIC_INTENT_RE.search(q) else f"{q} music mix"
-    q_key = f"music:{q.lower()}"
+    raw_query = re.sub(r"\s+", " ", str(query or "").strip())[:200]
+    plan = plan_search_query(raw_query, mode="music", active_coin=None)
+    q = str(plan.get("yt_query") or "").strip() or DEFAULT_MUSIC_QUERY
+    exclude_terms = list(plan.get("exclude_terms") or DEFAULT_EXCLUDE_TERMS)
+    q_key = f"music2:{q.lower()}"
 
     with _DB_LOCK:
         row = _CONN.execute(
@@ -1257,39 +1755,53 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
         if isinstance(cached, dict) and cached.get("videos"):
             cached = _sanitize_payload(cached)
             cached["cached"] = True
-            cached["videos"] = cached["videos"][:max_results]
-            cached["usage"] = get_yt_usage_today()
-            return cached
+            cached["videos"] = [
+                v
+                for v in cached["videos"]
+                if isinstance(v, dict)
+                and _music_item_allowed(v, raw_query, exclude_terms)
+                and _VIDEO_ID_RE.fullmatch(str(v.get("id") or ""))
+            ][:max_results]
+            if cached["videos"]:
+                cached["usage"] = get_yt_usage_today()
+                return cached
 
     videos: list[dict] = []
     src = "none"
     err = ""
     if _can_yt_search():
+        order = "date" if str(plan.get("order") or "") == "date" else "relevance"
         try:
-            sd = _yt_get(
-                "search",
-                {
-                    "part": "snippet",
-                    "q": music_q,
-                    "type": "video",
-                    "videoCategoryId": "10",
-                    "videoEmbeddable": "true",
-                    "relevanceLanguage": "en",
-                    "order": "relevance",
-                    "maxResults": 12,
-                },
-                is_search=True,
-            )
+            params: dict[str, Any] = {
+                "part": "snippet",
+                "q": q,
+                "type": "video",
+                "videoCategoryId": "10",
+                "videoEmbeddable": "true",
+                "relevanceLanguage": "en",
+                "order": order,
+                "maxResults": 12,
+            }
+            if order == "date":
+                recent_days = max(1, min(int(plan.get("recent_days") or 7), 60))
+                params["publishedAfter"] = (
+                    datetime.now(UTC) - timedelta(days=recent_days)
+                ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            sd = _yt_get("search", params, is_search=True)
             vids_raw = [str((it.get("id") or {}).get("videoId") or "") for it in (sd.get("items") or [])]
             hyd = _hydrate_videos(vids_raw, skip_shorts=True)
             if hyd:
                 _save_videos(hyd)
-                src = "youtube_api"
-                videos = []
-                for v in hyd[:max_results]:
+                for v in hyd:
                     item = _format_ui_video(v)
                     item["tag"] = "MUSIC"
+                    if not _music_item_allowed(item, raw_query, exclude_terms):
+                        continue
                     videos.append(item)
+                    if len(videos) >= max_results:
+                        break
+                if videos:
+                    src = "youtube_api"
         except Exception as exc:  # noqa: BLE001
             log.warning("music search failed: %s", type(exc).__name__)
             err = "youtube_search_failed"
@@ -1299,22 +1811,38 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
         err = "youtube_search_cap_reached"
 
     if not videos and TAVILY_API_KEY:
-        tv = search_tavily(music_q, time_range="month", youtube_only=True)
+        tv = search_tavily(q, time_range="month", max_results=max(6, max_results), youtube_only=True)
         if tv.get("videos"):
-            videos = []
+            candidates: list[dict] = []
             for v in tv["videos"]:
+                if not isinstance(v, dict):
+                    continue
                 item = dict(v)
                 item["tag"] = "MUSIC"
                 item["ch"] = _clean_display_text(item.get("ch") or "YouTube")
-                if not _is_music_result(item, q):
+                vid = str(item.get("id") or "")
+                if not _VIDEO_ID_RE.fullmatch(vid):
                     continue
-                if not _oembed_video(str(item.get("id") or "")):
+                if not _music_item_allowed(item, raw_query, exclude_terms):
                     continue
+                candidates.append(item)
+                if len(candidates) >= max_results * 2:
+                    break
+            metas = _oembed_many([str(item.get("id") or "") for item in candidates])
+            videos = []
+            for item in candidates:
+                vid = str(item.get("id") or "")
+                meta = metas.get(vid)
+                if not meta:
+                    continue
+                item["title"] = meta["title"] or item.get("title") or ""
+                item["ch"] = meta["ch"] or "YouTube"
+                item["thumb"] = meta["thumb"] or item.get("thumb") or ""
                 videos.append(item)
                 if len(videos) >= max_results:
                     break
             src = "web" if videos else "none"
-            err = "" if videos else (tv.get("error") or "web_search_failed")
+            err = "" if videos else (tv.get("error") or "no_music_results")
         elif tv.get("error"):
             err = err or str(tv["error"])[:64]
 
@@ -1343,7 +1871,6 @@ def music_search(query: str = "", max_results: int = 8) -> dict[str, Any]:
             )
             _CONN.commit()
     return payload
-
 
 # ========================
 # INTENT HELPERS (chat -> media card)
