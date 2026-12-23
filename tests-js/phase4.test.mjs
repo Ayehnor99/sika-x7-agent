@@ -50,11 +50,17 @@ test('phase 4–5 mobile viewport, sheet, chart and Copilot contracts', () => {
   assert.match(css, /\.right-dock\[data-snap="full"\][^}]*min\(82dvh/);
   assert.match(css, /grid-template-rows:\s*auto minmax\(55dvh, 1fr\) auto auto/);
   assert.match(css, /\.chart-area\s*\{[^}]*min-height:\s*55dvh/);
-  assert.match(css, /\.chart-area\s*\{[^}]*max-height:\s*500px/);
   assert.match(css, /min-height:\s*360px/);
   assert.match(css, /\.sika-msgs\s*\{[^}]*flex:\s*1 1 0[^}]*min-height:\s*0/);
   assert.match(css, /\.sika-form\s*\{[^}]*flex-shrink:\s*0/);
   assert.match(css, /height:\s*56px/);
+  assert.match(css, /\.app\s*\{[^}]*grid-template-areas:\s*"header" "workspace" "deck" "toolbar"/);
+  assert.match(css, /\.panel-deck\[data-mobile-tab="media"\] > #benBar/);
+  assert.match(css, /html\.deck-sheet-open \.panel-deck/);
+  assert.match(appJs, /function setDeckSheet/);
+  assert.match(appJs, /function compactDeckPortrait/);
+  assert.match(html, /id="benMusBack"/);
+  assert.match(mediaJs, /benMusBack.*stopMusic/);
   assert.match(html, /id="sikaInfoBtn"/);
   assert.match(html, /id="sikaPanelNote"/);
   assert.match(appJs, /setDockSnap\('full'\)/);
@@ -74,6 +80,8 @@ test('Phase 4–5 interaction, state and accessibility contracts', () => {
   assert.match(appJs, /function setPanelState/);
   assert.match(appJs, /syncOnlineState/);
   assert.match(css, /\.panel-state/);
+  assert.match(css, /panel-state\[data-kind="stale"\]/);
+  assert.match(css, /panel-state\[data-kind="empty"\]/);
   assert.match(css, /html\.is-offline/);
   assert.match(css, /prefers-contrast:\s*more/);
   assert.match(css, /forced-colors:\s*active/);

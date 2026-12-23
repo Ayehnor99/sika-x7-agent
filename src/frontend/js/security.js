@@ -39,7 +39,21 @@
     rowsEl.appendChild(r);
   }
 
+  function setPqcState(kind, msg) {
+    sheet.dataset.state = kind;
+    noteEl.dataset.kind = kind;
+    if (msg) noteEl.textContent = msg;
+    if (kind === 'loading') {
+      rowsEl.replaceChildren(); addRow('Status', 'Checking secure transport…');
+    } else if (kind === 'empty') {
+      rowsEl.replaceChildren(); addRow('Status', 'No security data returned.');
+    } else if (kind === 'error' || kind === 'offline') {
+      rowsEl.replaceChildren(); addRow('Status', kind === 'offline' ? 'Offline' : 'Unavailable');
+    }
+  }
+
   function renderStatus(st) {
+    setPqcState('ready', '');
     rowsEl.replaceChildren();
     const mode = String((st && st.transport_mode) || 'http');
     const available = !!(st && st.pqc_available);
@@ -77,19 +91,24 @@
     if (!getKey()) {
       btn.dataset.state = 'off';
       lbl.textContent = 'LOCK';
-      noteEl.textContent = 'Set API key to inspect security status.';
+      setPqcState('empty', 'Set API key to inspect security status.');
       return;
     }
+    setPqcState('loading', 'Checking backend status…');
     try {
       renderStatus(await secFetch('/api/security/status'));
     } catch (e) {
       btn.dataset.state = 'off';
       lbl.textContent = 'OFF';
-      noteEl.textContent = (e && e.message) ? e.message : 'Security status unavailable.';
+      setPqcState(navigator.onLine === false ? 'offline' : 'error', navigator.onLine === false ? 'Offline — security status needs a connection.' : ((e && e.message) ? e.message : 'Security status unavailable.'));
     }
   }
 
   function placeSheet() {
+    if (window.innerWidth <= 680 || (window.innerHeight <= 500 && window.innerWidth > window.innerHeight)) {
+      sheet.style.top = ''; sheet.style.right = '';
+      return;
+    }
     const r = btn.getBoundingClientRect();
     sheet.style.top = Math.max(8, Math.min(window.innerHeight - 360, r.bottom + 8)) + 'px';
     sheet.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
@@ -116,6 +135,8 @@
     if (!sheet.hidden && !sheet.contains(e.target) && !btn.contains(e.target)) closeSheet();
   });
   window.addEventListener('resize', () => { if (!sheet.hidden) placeSheet(); }, { passive: true });
+  window.addEventListener('offline', () => { if (!sheet.hidden) refreshStatus(); });
+  window.addEventListener('online', () => { if (!sheet.hidden) refreshStatus(); });
 
   const lockBtn = document.getElementById('bpqLockXray');
   if (lockBtn) lockBtn.addEventListener('click', async () => {

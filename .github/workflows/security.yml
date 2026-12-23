@@ -18,6 +18,13 @@ jobs:
           enable-cache: true
       - name: Install locked dependencies
         run: uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Frontend module hygiene and unit tests
+        run: |
+          node scripts/check_frontend_globals.mjs
+          node --test tests-js/*.test.mjs
       - name: Unit and integration tests
         run: uv run pytest -q
       - name: Static security analysis (medium+)

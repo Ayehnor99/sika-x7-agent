@@ -1127,7 +1127,8 @@ import { mapErrorCode, errTextFromBody } from './errors.js';
         st.textContent = 'Music: ' + ((j && j.error) ? mapErrorCode(j.error, 'search temporarily unavailable') : 'no tracks found');
       }
     } catch (e) {
-      if (st) { st.classList.add('err'); st.textContent = 'Music failed: ' + e.message; }
+      if (st) { st.classList.add('err'); st.textContent = navigator.onLine === false ? 'Offline — reconnecting…' : ('Music failed: ' + e.message); }
+      const pane = $('benMusPane'); if (pane) pane.dataset.state = navigator.onLine === false ? 'offline' : 'error';
     } finally {
       state.music.loading = false;
     }
@@ -1175,6 +1176,7 @@ import { mapErrorCode, errTextFromBody } from './errors.js';
   if ($('benVidRefresh')) $('benVidRefresh').addEventListener('click', () => runVideoSearch({ fresh: true }));
   if ($('benVidFeedRefresh')) $('benVidFeedRefresh').addEventListener('click', refreshFeed);
   if ($('benVidBack')) $('benVidBack').addEventListener('click', stopVideo);
+  if ($('benMusBack')) $('benMusBack').addEventListener('click', stopMusic);
   document.querySelectorAll('.bv-tabs [data-feed]').forEach((b) => b.addEventListener('click', () => { state.feedLoaded = false; loadFeed(b.dataset.feed); }));
   if ($('benVidGrid')) {
     $('benVidGrid').addEventListener('click', (e) => {

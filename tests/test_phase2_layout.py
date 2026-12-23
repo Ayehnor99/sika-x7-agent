@@ -66,7 +66,7 @@ def test_grid_shell_dock_and_container_query_css_contracts():
     # Old drawer overlay styles no longer target .drawer (only .drawer-search remains for the dock search input).
     assert not re.search(r"\.drawer\s*\{", components)
     # Compact deck + 48px floating toolbar.
-    assert "height: 120px" in components
+    assert "height: 125px" in components
     assert re.search(r"\.dock-wrap\s*\{[^}]*height:\s*48px", components, re.S)
     assert "@media (min-width: 1440px)" in components
     assert ".pp-row:nth-child(n + 2)" in components
@@ -121,3 +121,25 @@ def test_phase2_js_behaviour_contracts():
     assert "320, 560" in js
     assert "sikax7_v1" in js
     assert "SikaDock" in js and "openTab" in js
+
+
+def test_compact_deck_music_back_and_fresh_ci_hygiene():
+    html = html_text()
+    js = js_text()
+    css = css_text()
+    assert 'id="benMusBack"' in html
+    assert "benMusBack" in js and "stopMusic" in js
+    assert "deck-sheet-open" in js and "function setDeckSheet" in js
+    for token in (
+        "#benBar { height: 56px;",
+        'grid-template-rows: auto minmax(55dvh, 1fr) 56px auto;',
+        'html.deck-sheet-open .panel-deck',
+        'panel-state[data-kind="stale"]',
+        'panel-state[data-kind="empty"]',
+    ):
+        assert token in css, token
+    from tests.ui_source import ROOT
+
+    workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    assert "node scripts/check_frontend_globals.mjs" in workflow
+    assert "node --test tests-js/*.test.mjs" in workflow

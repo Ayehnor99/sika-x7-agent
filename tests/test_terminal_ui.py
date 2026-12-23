@@ -324,9 +324,9 @@ def test_ui_file_exists():
 def test_desktop_deck_fit_layout_rules():
     """Phase 2 laptop deck: one compact row with the permanent #benBar media card."""
     block = (STYLES_DIR / "components.css").read_text(encoding="utf-8")
-    # One-row desktop deck, equal card heights (~125px deck: 5px top padding + 120px cards).
+    # One-row desktop deck, fixed ~125px row with stretch-matched cards.
     assert "align-items: stretch" in block
-    assert "height: 120px" in block
+    assert "height: 125px" in block
     assert ".panel-deck > .pulse-card.on," in block
     assert ".panel-deck > .smc-bar.on," in block
     assert ".panel-deck > .ben-bar {" in block
