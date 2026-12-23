@@ -9893,8 +9893,8 @@
     --brand-fg: #1e2a5a;
     --tag: #1e2a5a;
     --tag-fg: #ffffff;
-    --up: #059669;
-    --dn: #dc2626;
+    --up: #047857;
+    --dn: #b91c1c;
     --up-text: var(--up);
     --dn-text: var(--dn);
     --up-w: color-mix(in srgb, var(--up) 9%, transparent);
@@ -9912,7 +9912,7 @@
     --macd: #2563eb;
     --msig: #b45f0a;
     --vwap: #0891b2;
-    --fp-cyan: #0891b2;
+    --fp-cyan: #155e75;
     --fp-text: #1e2a5a;
     --pink: #a8327f;
     --pur: #7c3aed;
