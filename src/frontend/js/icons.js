@@ -23,3 +23,35 @@ export const ICONS = {
 };
 
 export const AVATAR_FALLBACK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#1f2228"/><path fill="#ee4b14" d="M24 8l8 8-8 8-8-8zM24 26l8 8-8 8-8-8z"/></svg>';
+
+// Consistent 24px stroke icon set for app chrome (aria-hidden by default).
+const S = (body) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+export const UI_ICONS = {
+  sliders: S('<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="17" x2="9" y2="17"/><circle cx="17" cy="12" r="2"/><circle cx="12" cy="17" r="2"/>'),
+  expand: S('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>'),
+  refresh: S('<path d="M20 11a8 8 0 1 0-2.3 6.3"/><polyline points="20 4 20 11 13 11"/>'),
+  close: S('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'),
+  prev: S('<polygon points="6,5 6,19 16,12"/><line x1="19" y1="5" x2="19" y2="19"/>'),
+  next: S('<polygon points="18,5 18,19 8,12"/><line x1="5" y1="5" x2="5" y2="19"/>'),
+  pause: S('<line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/>'),
+  play: S('<polygon points="7,4 20,12 7,20"/>'),
+  stop: S('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  undo: S('<path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6"/>'),
+  trash: S('<line x1="4" y1="7" x2="20" y2="7"/><path d="M9 7V5h6v2"/><path d="M7 7l1 12h8l1-12"/>'),
+  lock: S('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  unlock: S('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7-2"/>'),
+  gear: S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.3 7.5l2 1.2M17.7 15.3l2 1.2M4.3 16.5l2-1.2M17.7 8.7l2-1.2"/>'),
+  shield: S('<path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6l8-3z"/><path d="M9.5 12l1.8 1.8L15 10"/>'),
+  search: S('<circle cx="10.8" cy="10.8" r="6.3"/><line x1="15.5" y1="15.5" x2="20" y2="20"/>'),
+  cards: S('<rect x="4" y="5" width="7" height="6" rx="1.5"/><rect x="13" y="5" width="7" height="6" rx="1.5"/><rect x="4" y="13" width="16" height="6" rx="1.5"/>'),
+  chevron: S('<polyline points="6 9 12 15 18 9"/>'),
+};
+export function iconMarkup(name) { return UI_ICONS[name] || ''; }
+export function setIcon(el, name, label) {
+  if (!el || !UI_ICONS[name]) return;
+  el.innerHTML = UI_ICONS[name];
+  if (label) {
+    el.setAttribute('aria-label', label);
+    if (!el.getAttribute('title')) el.setAttribute('title', label);
+  }
+}

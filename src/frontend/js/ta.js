@@ -1,5 +1,6 @@
 // TA drawing toolkit (canvas overlays, hit-testing, palette, bookings UI).
-import { ICONS } from './icons.js';
+import { ICONS, setIcon } from './icons.js';
+import { errTextFromBody } from './errors.js';
 
 
 export const SikaDrawings = (() => {
@@ -179,7 +180,7 @@ export const SikaDrawings = (() => {
   }
   const distSeg = (px,py,x1,y1,x2,y2) => { const dx=x2-x1, dy=y2-y1, l=dx*dx+dy*dy, t=l?clamp(((px-x1)*dx+(py-y1)*dy)/l,0,1):0; return Math.hypot(px-(x1+t*dx),py-(y1+t*dy)); };
   const rrPath = (ctx,x,y,w,h,r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x,y,w,h,Math.min(r,Math.abs(w)/2,Math.abs(h)/2)); else ctx.rect(x,y,w,h); };
-  function pill(ctx,txt,x,y,bg,fg,bd,font="600 10px Inter,sans-serif",al="left") {
+  function pill(ctx,txt,x,y,bg,fg,bd,font="600 11px Inter,sans-serif",al="left") {
     ctx.save(); ctx.font=font; const tw=ctx.measureText(txt).width;
     const fm=/^(?:\d{3}\s+)?(\d+(?:\.\d+)?)px/.exec(font); const h=Math.max(17, Math.round((fm ? parseFloat(fm[1]) : 10) + 7));
     const bx = Math.round(al==="center"?x-(tw+12)/2:(al==="right"?x-tw-12:x)), by = Math.round(y-h/2);
@@ -243,7 +244,7 @@ export const SikaDrawings = (() => {
       case "hray":
         if (pts[0].y<g.T-2||pts[0].y>g.pB+2) break;
         ctx.beginPath(); ctx.moveTo(clamp(pts[0].x,g.L,g.pr),pts[0].y); ctx.lineTo(g.pr,pts[0].y); ctx.stroke(); ctx.setLineDash([]);
-        if (d.label) pill(ctx,`${d.label} · ${fmtP(pts[0].p)}`,clamp(pts[0].x+6,g.L+8,g.pr-145),pts[0].y-10,"rgba(14,16,19,.88)","#f4f5f8",hexA(d.color,.6),"600 9.5px Inter,sans-serif");
+        if (d.label) pill(ctx,`${d.label} · ${fmtP(pts[0].p)}`,clamp(pts[0].x+6,g.L+8,g.pr-145),pts[0].y-10,"rgba(14,16,19,.88)","#f4f5f8",hexA(d.color,.6),"600 11px Inter,sans-serif");
         else axisTags.push({y:pts[0].y,text:fmtP(pts[0].p),color:d.color}); break;
       case "vline":
         ctx.beginPath(); ctx.moveTo(pts[0].x,g.T); ctx.lineTo(pts[0].x,g.pB); ctx.stroke();
@@ -269,7 +270,7 @@ export const SikaDrawings = (() => {
         const y618=host.priceToY(pB+(pA-pB)*0.618,g,cd.bounds), y65=host.priceToY(pB+(pA-pB)*0.65,g,cd.bounds);
         ctx.fillStyle="rgba(240,181,74,0.16)"; ctx.fillRect(x1,Math.min(y618,y65),x2-x1,Math.abs(y65-y618));
         ctx.save(); ctx.strokeStyle="rgba(148,163,184,0.45)"; ctx.lineWidth=1; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y); ctx.lineTo(pts[1].x,pts[1].y); ctx.stroke(); ctx.restore();
-        ctx.setLineDash([]); ctx.font="600 10px ui-monospace,monospace"; ctx.textAlign="left"; ctx.textBaseline="bottom";
+        ctx.setLineDash([]); ctx.font="600 11px ui-monospace,monospace"; ctx.textAlign="left"; ctx.textBaseline="bottom";
         for (const [r,c] of [[0,"#868c9b"],[0.236,"#e8585f"],[0.382,"#f0b54a"],[0.5,"#2fbb88"],[0.618,"#f0b54a"],[0.65,"#f0b54a"],[0.786,"#22c7dd"],[1,"#868c9b"],[1.618,"#b0a4f5"]]) {
           const lp=pB+(pA-pB)*r, ly=host.priceToY(lp,g,cd.bounds); if (ly<g.T-8||ly>g.pB+8) continue;
           ctx.strokeStyle=c; ctx.lineWidth=(r===0.5||r===0.618)?1.5:1; ctx.beginPath(); ctx.moveTo(x1,ly); ctx.lineTo(x2,ly); ctx.stroke();
@@ -281,7 +282,7 @@ export const SikaDrawings = (() => {
         ctx.save(); ctx.strokeStyle=hexA(d.color,.55); ctx.setLineDash([4,4]); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y); pts.slice(1).forEach(p=>ctx.lineTo(p.x,p.y)); ctx.stroke(); ctx.restore();
         if (pts.length>=3) {
           const ab=pts[1].p-pts[0].p, x1=pts[2].x, x2=extR?g.pr:Math.min(g.pr,x1+Math.max(115,Math.abs(pts[1].x-pts[0].x)));
-          ctx.setLineDash([]); ctx.font="600 10px ui-monospace,monospace"; ctx.textAlign="left"; ctx.textBaseline="bottom";
+          ctx.setLineDash([]); ctx.font="600 11px ui-monospace,monospace"; ctx.textAlign="left"; ctx.textBaseline="bottom";
           for (const r of [0,0.618,1,1.272,1.618,2.618]) {
             const lp=pts[2].p+ab*r, ly=host.priceToY(lp,g,cd.bounds); if (ly<g.T-8||ly>g.pB+8) continue;
             ctx.strokeStyle=r===1.618?"#b0a4f5":d.color; ctx.lineWidth=(r===1||r===1.618)?1.5:1;
@@ -296,7 +297,7 @@ export const SikaDrawings = (() => {
         if (d.type!=="rect") {
           ctx.save(); ctx.setLineDash([4,4]); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x1,y+h/2); ctx.lineTo(x1+w,y+h/2); ctx.stroke(); ctx.restore();
           const lb=d.label||(d.type==="fvg"?"FVG · 50% CE":d.type==="orderBlock"?"OB / S&D":"EQ 0.5");
-          pill(ctx,lb,w>=65?x1+5:x1,w>=65&&h>=18?(d.type==="rangeEQ"?y+h/2-10:y+10):y-10,"rgba(14,16,19,.78)",d.color,null,"700 9px Inter,sans-serif");
+          pill(ctx,lb,w>=65?x1+5:x1,w>=65&&h>=18?(d.type==="rangeEQ"?y+h/2-10:y+10):y-10,"rgba(14,16,19,.78)",d.color,null,"700 11px Inter,sans-serif");
         } break;
       }
       case "circle":
@@ -310,13 +311,13 @@ export const SikaDrawings = (() => {
         }
         ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y); pts.slice(1).forEach(p=>ctx.lineTo(p.x,p.y)); ctx.stroke();
         if (d.type==="xabcd"||d.type==="abcd") {
-          const rat=(a,b,r)=>{ const len=Math.hypot(b.x-a.x,b.y-a.y)||1; pill(ctx,r.toFixed(3),(a.x+b.x)/2-(b.y-a.y)/len*16,(a.y+b.y)/2+(b.x-a.x)/len*16,"rgba(14,16,19,.86)","#f1f3f7",hexA(d.color,.45),"600 9px ui-monospace,monospace","center"); };
+          const rat=(a,b,r)=>{ const len=Math.hypot(b.x-a.x,b.y-a.y)||1; pill(ctx,r.toFixed(3),(a.x+b.x)/2-(b.y-a.y)/len*16,(a.y+b.y)/2+(b.x-a.x)/len*16,"rgba(14,16,19,.86)","#f1f3f7",hexA(d.color,.45),"600 11px ui-monospace,monospace","center"); };
           const o=d.type==="xabcd"?0:-1;
           if (o===0&&pts.length>=3) rat(pts[0],pts[2],Math.abs(pts[2].p-pts[1].p)/(Math.abs(pts[1].p-pts[0].p)||1e-9));
           if (pts.length>=4+o) rat(pts[1+o],pts[3+o],Math.abs(pts[3+o].p-pts[2+o].p)/(Math.abs(pts[2+o].p-pts[1+o].p)||1e-9));
           if (pts.length>=5+o) rat(pts[2+o],pts[4+o],Math.abs(pts[4+o].p-pts[3+o].p)/(Math.abs(pts[3+o].p-pts[2+o].p)||1e-9));
         }
-        pts.forEach((p,i)=>{ ctx.setLineDash([]); ctx.beginPath(); ctx.arc(p.x,p.y,3.5,0,Math.PI*2); ctx.fillStyle=d.color; ctx.fill(); pill(ctx,lbs[i]||String(i+1),p.x,p.y-16,"#14171c","#f1f3f7",d.color,"700 9.5px Inter,sans-serif","center"); });
+        pts.forEach((p,i)=>{ ctx.setLineDash([]); ctx.beginPath(); ctx.arc(p.x,p.y,3.5,0,Math.PI*2); ctx.fillStyle=d.color; ctx.fill(); pill(ctx,lbs[i]||String(i+1),p.x,p.y-16,"#14171c","#f1f3f7",d.color,"700 11px Inter,sans-serif","center"); });
         break;
       }
       case "longPos": case "shortPos": {
@@ -328,9 +329,9 @@ export const SikaDrawings = (() => {
         ctx.strokeStyle="rgba(232,88,95,.72)"; ctx.strokeRect(x1,Math.min(yE,ySL),w,Math.abs(ySL-yE));
         ctx.strokeStyle="#f1f3f7"; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(x1,yE); ctx.lineTo(x2,yE); ctx.stroke();
         const rw=Math.abs(pts[1].p-pts[0].p), rk=Math.abs(pts[0].p-pts[2].p)||1e-9;
-        pill(ctx,`${isL?"LONG":"SHORT"} · R:R ${(rw/rk).toFixed(2)}`,x1+6,yE,"rgba(14,16,19,.9)","#f4f5f8","#64748b","700 10px Inter,sans-serif");
-        if (Math.abs(yTP-yE)>=22) pill(ctx,`TP ${fmtP(pts[1].p)} (+${(rw/pts[0].p*100).toFixed(2)}%)`,x1+6,(yE+yTP)/2,"rgba(47,187,136,.28)","#a7f3d0",null,"600 9.5px ui-monospace,monospace");
-        if (Math.abs(ySL-yE)>=22) pill(ctx,`SL ${fmtP(pts[2].p)} (-${(rk/pts[0].p*100).toFixed(2)}%)`,x1+6,(yE+ySL)/2,"rgba(232,88,95,.28)","#fecdd3",null,"600 9.5px ui-monospace,monospace");
+        pill(ctx,`${isL?"LONG":"SHORT"} · R:R ${(rw/rk).toFixed(2)}`,x1+6,yE,"rgba(14,16,19,.9)","#f4f5f8","#64748b","700 11px Inter,sans-serif");
+        if (Math.abs(yTP-yE)>=22) pill(ctx,`TP ${fmtP(pts[1].p)} (+${(rw/pts[0].p*100).toFixed(2)}%)`,x1+6,(yE+yTP)/2,"rgba(47,187,136,.28)","#a7f3d0",null,"600 11px ui-monospace,monospace");
+        if (Math.abs(ySL-yE)>=22) pill(ctx,`SL ${fmtP(pts[2].p)} (-${(rk/pts[0].p*100).toFixed(2)}%)`,x1+6,(yE+ySL)/2,"rgba(232,88,95,.28)","#fecdd3",null,"600 11px ui-monospace,monospace");
         break;
       }
       case "priceRange": case "datePriceRange": case "dateRange": {
@@ -339,7 +340,7 @@ export const SikaDrawings = (() => {
         const up=pts[1].p>=pts[0].p, col=d.type==="dateRange"?"#5b9bff":(up?"#2fbb88":"#e8585f");
         ctx.fillStyle=hexA(col,.13); ctx.fillRect(x1,y1,Math.max(24,x2-x1),y2-y1); ctx.strokeStyle=col; ctx.strokeRect(x1,y1,Math.max(24,x2-x1),y2-y1);
         const bs=Math.round(Math.abs(tToIdx(pts[1].t,cd.bars,cd.tfMs)-tToIdx(pts[0].t,cd.bars,cd.tfMs)));
-        pill(ctx,d.type==="priceRange"?fmtDelta(pts[0].p,pts[1].p):d.type==="dateRange"?`${bs} bars · ${fmtDur(pts[0].t,pts[1].t)}`:`${fmtDelta(pts[0].p,pts[1].p)} | ${bs}b (${fmtDur(pts[0].t,pts[1].t)})`,x1+4,up?y1-12:y2+12,"rgba(14,16,19,.9)","#f4f5f8",col,"600 10px ui-monospace,monospace");
+        pill(ctx,d.type==="priceRange"?fmtDelta(pts[0].p,pts[1].p):d.type==="dateRange"?`${bs} bars · ${fmtDur(pts[0].t,pts[1].t)}`:`${fmtDelta(pts[0].p,pts[1].p)} | ${bs}b (${fmtDur(pts[0].t,pts[1].t)})`,x1+4,up?y1-12:y2+12,"rgba(14,16,19,.9)","#f4f5f8",col,"600 11px ui-monospace,monospace");
         break;
       }
       case "payoff": {
@@ -347,7 +348,7 @@ export const SikaDrawings = (() => {
         const beY=pts[0].y, up=pts[1].p>=pts[0].p, col=up?"#2fbb88":"#e8585f";
         ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle="#868c9b"; ctx.beginPath(); ctx.moveTo(pts[0].x-28,beY); ctx.lineTo(pts[1].x,beY); ctx.stroke(); ctx.restore();
         ctx.strokeStyle=col; ctx.lineWidth=2.2; ctx.beginPath(); ctx.moveTo(pts[0].x-28,beY+(up?16:-16)); ctx.lineTo(pts[0].x,beY+(up?16:-16)); ctx.lineTo(pts[1].x,pts[1].y); ctx.stroke();
-        pill(ctx,`BE ${fmtP(pts[0].p)} → ${fmtDelta(pts[0].p,pts[1].p)}`,pts[0].x+4,pts[1].y-12,"rgba(14,16,19,.9)","#f4f5f8",col,"600 10px ui-monospace,monospace"); break;
+        pill(ctx,`BE ${fmtP(pts[0].p)} → ${fmtDelta(pts[0].p,pts[1].p)}`,pts[0].x+4,pts[1].y-12,"rgba(14,16,19,.9)","#f4f5f8",col,"600 11px ui-monospace,monospace"); break;
       }
       case "brush": case "highlighter":
         if (pts.length<2) break;
@@ -372,7 +373,7 @@ export const SikaDrawings = (() => {
       }
       case "marker":
         ctx.setLineDash([]); ctx.font="18px system-ui"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(d.sym||"▲",pts[0].x,pts[0].y);
-        if (d.label) pill(ctx,d.label,pts[0].x,pts[0].y+18,"rgba(14,16,19,.9)","#f4f5f8","#475569","700 9px Inter,sans-serif","center"); break;
+        if (d.label) pill(ctx,d.label,pts[0].x,pts[0].y+18,"rgba(14,16,19,.9)","#f4f5f8","#475569","700 11px Inter,sans-serif","center"); break;
     }
 
     if (isSel || isHov) {
@@ -380,7 +381,7 @@ export const SikaDrawings = (() => {
       for (const h of getHandles(d, cd)) {
         ctx.beginPath(); ctx.arc(h.x, h.y, isSel?5.2:4, 0, Math.PI*2); ctx.fillStyle="#0e1013"; ctx.fill();
         ctx.lineWidth=2; ctx.strokeStyle = d.locked?"#e8585f":(h.fontHandle?"#5b9bff":(h.idx===3&&(d.type==="longPos"||d.type==="shortPos")?"#f0b54a":"#ffffff")); ctx.stroke();
-        if (h.fontHandle && isSel) { ctx.font="700 8px Inter,sans-serif"; ctx.fillStyle="#5b9bff"; ctx.textAlign="center"; ctx.fillText("↕", h.x, h.y - 8); }
+        if (h.fontHandle && isSel) { ctx.font="700 11px Inter,sans-serif"; ctx.fillStyle="#5b9bff"; ctx.textAlign="center"; ctx.fillText("↕", h.x, h.y - 8); }
       }
     }
     ctx.restore();
@@ -465,14 +466,14 @@ export const SikaDrawings = (() => {
       ctx.fillStyle=hexA(col,.16); ctx.fillRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));
       ctx.strokeStyle=col; ctx.lineWidth=1.2; ctx.strokeRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));
       const bn=Math.round(Math.abs(tToIdx(st.measure.p2.t,cd.bars,cd.tfMs)-tToIdx(st.measure.p1.t,cd.bars,cd.tfMs)));
-      pill(ctx,`${fmtDelta(st.measure.p1.p,st.measure.p2.p)} · ${bn}b (${fmtDur(st.measure.p1.t,st.measure.p2.t)})`,clamp((a.x+b.x)/2,g.L+105,g.pr-105),up?Math.min(a.y,b.y)-14:Math.max(a.y,b.y)+14,col,"#fff",null,"700 10px ui-monospace,monospace","center");
+      pill(ctx,`${fmtDelta(st.measure.p1.p,st.measure.p2.p)} · ${bn}b (${fmtDur(st.measure.p1.t,st.measure.p2.t)})`,clamp((a.x+b.x)/2,g.L+105,g.pr-105),up?Math.min(a.y,b.y)-14:Math.max(a.y,b.y)+14,col,"#fff",null,"700 11px ui-monospace,monospace","center");
     }
     if (st.zoomBox) { const z=st.zoomBox; ctx.fillStyle="rgba(91,155,255,.18)"; ctx.strokeStyle="#5b9bff"; ctx.lineWidth=1; ctx.fillRect(Math.min(z.x1,z.x2),Math.min(z.y1,z.y2),Math.abs(z.x2-z.x1),Math.abs(z.y2-z.y1)); ctx.strokeRect(Math.min(z.x1,z.x2),Math.min(z.y1,z.y2),Math.abs(z.x2-z.x1),Math.abs(z.y2-z.y1)); }
     ctx.restore();
     for (const tg of axisTags) {
       const ty = clamp(tg.y, g.T+9, g.pB-9); ctx.fillStyle = tg.color;
       rrPath(ctx, g.pr+2, ty-8.5, g.R-5, 17, 5); ctx.fill();
-      ctx.fillStyle="#080a0d"; ctx.font="700 9.5px ui-monospace,monospace"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(tg.text, g.pr+g.R*0.5, ty+0.5);
+      ctx.fillStyle="#080a0d"; ctx.font="700 11px ui-monospace,monospace"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(tg.text, g.pr+g.R*0.5, ty+0.5);
     }
   }
 
@@ -705,7 +706,7 @@ export const SikaDrawings = (() => {
       flyoutEl.appendChild(r);
     });
     flyoutEl.classList.add("open");
-    if (window.innerWidth > 680) { const rc=btn.getBoundingClientRect(); flyoutEl.style.left=`${rc.right+8}px`; flyoutEl.style.top=`${clamp(rc.top,8,window.innerHeight-flyoutEl.offsetHeight-10)}px`; }
+    if (window.innerWidth > 680) { const rc=btn.getBoundingClientRect(); flyoutEl.style.left=`${rc.right+8}px`; flyoutEl.style.top=`${clamp(rc.top,8,window.innerHeight-flyoutEl.offsetHeight-10)}px`; } else { flyoutEl.style.left=''; flyoutEl.style.top=''; }
     railEl.querySelectorAll(".ta-btn").forEach(x=>x.classList.toggle("menu-open",x.dataset.gid===g.id));
   }
   function closeFlyout() { openGid=null; flyoutEl?.classList.remove("open"); railEl?.querySelectorAll(".ta-btn").forEach(x=>x.classList.remove("menu-open")); }
@@ -738,11 +739,11 @@ export const SikaDrawings = (() => {
     if (fw) fw.style.display = isText ? "inline-flex" : "none";
     if (fsep) fsep.style.display = isText ? "" : "none";
     if (fi && isText) fi.value = String(Math.round(fontSizeOf(d) * 2) / 2);
-    document.getElementById("taLockBtn").textContent=d.locked?"🔒":"🔓";
+    const lockBtn=document.getElementById("taLockBtn"); if (lockBtn) { const lbl=d.locked?"Unlock item":"Lock item"; lockBtn.title=lbl; setIcon(lockBtn,d.locked?"lock":"unlock",lbl); }
   }
 
   function setBkTab(tab) {
-    document.querySelectorAll("#bkTabs button").forEach(b=>b.classList.toggle("on",b.dataset.btab===tab));
+    document.querySelectorAll("#bkTabs button").forEach(b=>{const on=b.dataset.btab===tab;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
     document.getElementById("bkPaneShare").style.display=tab==="share"?"flex":"none";
     document.getElementById("bkPaneLoad").style.display=tab==="load"?"flex":"none";
     document.getElementById("bkPaneRecent").style.display=tab==="recent"?"flex":"none";
@@ -815,7 +816,7 @@ export const SikaDrawings = (() => {
         const r=document.createElement("div"); r.className="bk-recent-item";
         const c=document.createElement("span"); c.className="bk-code-tag"; c.textContent=it.displayCode;
         const m=document.createElement("div"); m.style.cssText="min-width:0;font:600 11.5px var(--sans);color:var(--fg-hi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"; m.textContent=`${it.title||it.symbol+" "+it.tf} (${it.drawingCount} drw)`;
-        const v=document.createElement("span"); v.style.cssText="font:600 10px var(--sans);color:var(--mut)"; v.textContent=`${it.views}v`;
+        const v=document.createElement("span"); v.style.cssText="font:600 11px var(--sans);color:var(--mut)"; v.textContent=`${it.views}v`;
         r.append(c,m,v); r.onclick=()=>lookupBk(it.displayCode,true); el.appendChild(r);
       }
       if (!el.children.length) el.textContent="No saved bookings yet.";

@@ -1,15 +1,22 @@
 // Risk Intel pure formatting/parsing helpers.
+const _RI_NF = new Map();
+function riFmt(v, digits = 1) {
+  const d = Math.max(0, Math.min(8, Number(digits) || 0));
+  let nf = _RI_NF.get(d);
+  if (!nf) { nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true }); _RI_NF.set(d, nf); }
+  return nf.format(Number(v));
+}
 let riskHideUsd = false;
 export function setRiskHideUsd(v) { riskHideUsd = !!v; }
 
 export function riNum(v, digits = 1, suffix = '') {
   if (v == null || v === '' || !Number.isFinite(Number(v))) return '–';
-  return Number(v).toFixed(digits) + suffix;
+  return riFmt(Number(v), digits) + suffix;
 }
 export function riSigned(v, digits = 1, suffix = '%') {
   if (v == null || v === '' || !Number.isFinite(Number(v))) return '–';
   const n = Number(v);
-  return (n > 0 ? '+' : '') + n.toFixed(digits) + suffix;
+  return (n > 0 ? '+' : '') + riFmt(n, digits) + suffix;
 }
 export function riUsd(v, digits = 0) {
   if (v == null || v === '' || !Number.isFinite(Number(v))) return '–';
@@ -19,7 +26,7 @@ export function riUsd(v, digits = 0) {
 export function riBp(v) {
   if (v == null || v === '' || !Number.isFinite(Number(v))) return '–';
   const n = Number(v);
-  return (n > 0 ? '+' : '') + n.toFixed(1) + ' bp';
+  return (n > 0 ? '+' : '') + riFmt(n, 1) + ' bp';
 }
 export function riFlow(v) {
   return String(v || 'unknown').replace(/_/g, ' ');

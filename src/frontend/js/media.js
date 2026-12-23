@@ -1,4 +1,6 @@
 // btc_lord shared media card module (flag canvas, YouTube Pulse, music).
+import { setIcon } from './icons.js';
+import { mapErrorCode, errTextFromBody } from './errors.js';
 
 /* btc_lord shared media card — Flag (WebGL 4K cloth) · Videos (YouTube Pulse) · Music
    Self-contained: reads the session API key from sessionStorage, never stores secrets. */
@@ -580,6 +582,10 @@
   // Gear popover
   function positionPop() {
     if (!pop || !gear) return;
+    if (window.innerWidth <= 680 || (window.innerHeight <= 500 && window.innerWidth > window.innerHeight)) {
+      pop.style.top = ''; pop.style.right = '';
+      return;
+    }
     const gr = gear.getBoundingClientRect();
     pop.style.top = Math.max(8, Math.min(window.innerHeight - 430, gr.bottom + 8)) + 'px';
     pop.style.right = Math.max(8, window.innerWidth - gr.right) + 'px';
@@ -635,16 +641,23 @@
     } catch (e) { /* ignore */ }
   }
 
+  let modeSyncing = false;
   function setMode(mode) {
     if (mode !== 'flag' && mode !== 'videos' && mode !== 'music') mode = 'flag';
-    state.mode = mode;
-    bar.dataset.mediaMode = mode;
-    updateExpandBtn();
-    if (mode === 'videos') { syncCoinChip(); if (!state.feedLoaded) loadFeed(state.feedMode); }
-    if (mode === 'music') { if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
-    syncMusicTab();
-    syncNowPlaying();
-    requestAnimationFrame(resizeFlag);
+    if (modeSyncing) return;
+    modeSyncing = true;
+    try {
+      state.mode = mode;
+      bar.dataset.mediaMode = mode;
+      updateExpandBtn();
+      if (mode === 'videos') { syncCoinChip(); openDockMedia('videos'); if (!state.feedLoaded) loadFeed(state.feedMode); }
+      if (mode === 'music') { openDockMedia('music'); if (!state.stationsLoaded) loadStations(); renderStations(); updateMusicStatus(); }
+      syncMusicTab();
+      syncNowPlaying();
+      requestAnimationFrame(resizeFlag);
+    } finally {
+      modeSyncing = false;
+    }
   }
 
   function toggleExpand() {
@@ -703,14 +716,31 @@
   }
   const VALID_VID = /^[A-Za-z0-9_-]{11}$/;
 
+  function setVidState(state, message) {
+    const pane = $('benVidPane'), grid = $('benVidGrid');
+    if (pane) {
+      if (state === 'ready') delete pane.dataset.state; else pane.dataset.state = state;
+      if (state === 'loading') pane.setAttribute('aria-busy', 'true'); else pane.removeAttribute('aria-busy');
+    }
+    if (!grid || state === 'ready') return;
+    const kind = state === 'empty' ? 'empty' : state;
+    const label = message || (state === 'loading' ? 'Loading videos…' : state === 'offline' ? 'Offline — reconnecting…' : state === 'error' ? 'Videos unavailable right now.' : 'No embeddable videos found yet.');
+    if (state === 'loading') {
+      grid.innerHTML = '<div class="bv-empty" role="status" data-kind="loading"><span class="panel-spinner" aria-hidden="true"></span>' + esc(label) + '</div>';
+    } else {
+      grid.innerHTML = '<div class="bv-empty" role="' + (state === 'error' ? 'alert' : 'status') + '" data-kind="' + kind + '">' + esc(label) + '</div>';
+    }
+  }
+
   function renderVideos(videos, emptyMsg) {
     const grid = $('benVidGrid');
     if (!grid) return;
     const list = (videos || []).filter((v) => v && VALID_VID.test(v.id || ''));
     if (!list.length) {
-      grid.innerHTML = '<div class="bv-empty">' + esc(emptyMsg || 'No embeddable videos found yet.') + '</div>';
+      setVidState('empty', emptyMsg || 'No embeddable videos found yet.');
       return;
     }
+    const pane = $('benVidPane'); if (pane) delete pane.dataset.state;
     grid.innerHTML = list.map((v, i) => {
       const badge = v.live ? 'LIVE' : (v.tag === 'WEB' ? 'WEB' : (v.dur || v.tag || 'CLIP'));
       const sub = [v.ch || 'YouTube', v.age || ''].filter(Boolean).join(' · ');
@@ -839,8 +869,9 @@
 
   async function loadFeed(mode) {
     state.feedMode = mode;
-    document.querySelectorAll('.bv-tabs [data-feed]').forEach((b) => b.classList.toggle('on', b.dataset.feed === mode));
+    document.querySelectorAll('.bv-tabs [data-feed]').forEach((b) => { const on = b.dataset.feed === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     setVidStatus('Loading desk feed…');
+    setVidState('loading', 'Loading desk feed…');
     try {
       const j = await benApi('/api/video/feed?mode=' + encodeURIComponent(mode) + '&limit=16');
       state.feedLoaded = true;
@@ -854,8 +885,8 @@
       setVidStatus(state.videos.length ? (state.videos.length + ' clip' + (state.videos.length === 1 ? '' : 's') + ' · ' + mode) : 'Empty desk feed');
     } catch (e) {
       state.feedLoaded = true;
-      renderVideos([], 'Feed unavailable: ' + e.message);
-      setVidStatus('Feed failed');
+      setVidState(navigator.onLine === false ? 'offline' : 'error', navigator.onLine === false ? 'Offline — reconnecting…' : 'Feed unavailable: ' + e.message);
+      setVidStatus(navigator.onLine === false ? 'Offline' : 'Feed failed');
     }
   }
 
@@ -916,6 +947,7 @@
       }
     } catch (e) {
       setVidStatus('Search failed: ' + e.message);
+      setVidState(navigator.onLine === false ? 'offline' : 'error', navigator.onLine === false ? 'Offline — reconnecting…' : 'Search failed: ' + e.message);
       if (wantBrief) renderBriefError();
     } finally {
       state.busy = false; setVidBusy(false);
@@ -1034,7 +1066,7 @@
     const mst = $('benMusStatus'); if (mst) mst.textContent = 'Now playing · ' + (v.title || '—');
     const pl = $('benMusPlayer'); if (pl) pl.hidden = false;
     const pane = $('benMusPane'); if (pane) pane.classList.add('playing');
-    const tg = $('benMusToggle'); if (tg) tg.textContent = '⏸';
+    const tg = $('benMusToggle'); setIcon(tg, 'pause', 'Play / Pause');
     markQueue();
     syncMusicTab();
     syncNowPlaying();
@@ -1052,7 +1084,7 @@
     state.music.playing = !state.music.playing;
     if (state.music.playing && globalThis.SikaAudioBus) globalThis.SikaAudioBus.claim('music');
     ytMusicCmd(state.music.playing ? 'playVideo' : 'pauseVideo');
-    const tg = $('benMusToggle'); if (tg) tg.textContent = state.music.playing ? '⏸' : '▶';
+    const tg = $('benMusToggle'); setIcon(tg, state.music.playing ? 'pause' : 'play', 'Play / Pause');
     syncMusicTab();
     syncNowPlaying();
   }

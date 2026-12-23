@@ -1,5 +1,5 @@
 // Design/canvas colour tokens and alpha helper (no DOM dependency).
-export const SCHEMES = { tv: 'TV', bn: 'Binance', bo: 'B/O' };
+export const SCHEMES = { tv: 'TV', bn: 'Binance', bo: 'Colors: Blue/Orange' };
 export const TYPES = { candle: 'Candles', hollow: 'Hollow', line: 'Line', area: 'Area' };
 export const EMA_PALETTE = ['#38bdf8','#f0b54a','#e48ad0','#cfd3da','#38c6e0','#e48ad0','#a3e635','#fb923c'];
 export const LEGACY_EMA_COLORS = { '#fbbf24': '#f0b54a', '#fb7185': '#e48ad0', '#a78bfa': '#cfd3da' };
