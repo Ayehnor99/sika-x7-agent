@@ -97,6 +97,8 @@ S.bw = clamp(Number(S.bw) || 8.5, 1.5, 60);
 S.hidePanels = !!S.hidePanels;
 S.showPulse = S.showPulse !== false;
 S.showCenter = S.showCenter !== false;
+S.fabEdge = S.fabEdge === 'left' ? 'left' : (S.fabEdge === 'right' ? 'right' : null);
+S.fabYPct = Number.isFinite(+S.fabYPct) && +S.fabYPct > 0 ? +S.fabYPct : null;
 // Always boot into the main candlestick + SMC terminal. Footprint remains
 // available via the dock/segmented switch but is never restored as the landing chart.
 S.fp = false;
@@ -613,6 +615,8 @@ function setMobileDeckTab(tab) {
 function setDeckSheet(open, tab) {
   const next = !!open && compactDeckPortrait();
   if (tab) setMobileDeckTab(tab);
+  // Single-sheet rule: opening the Deck sheet closes the Unified Dock sheet.
+  if (next && DOCK_OPEN) closeDock();
   document.documentElement.classList.toggle('deck-sheet-open', next);
   const btn = $('#deckSheetBg');
   if (btn) btn.setAttribute('aria-hidden', String(!next));
@@ -955,6 +959,8 @@ function setDockTab(tab, opts = {}) {
   const root = document.documentElement;
   root.classList.add('dock-open');
   root.dataset.dockTab = tab;
+  // Single-sheet rule: the Unified Dock and the Deck sheet never stack.
+  if (root.classList.contains('deck-sheet-open')) setDeckSheet(false);
   const dock = $('#drawer');
   if (dock) {
     dock.classList.add('on');
@@ -1480,9 +1486,105 @@ async function sendChat(text) {
     if ($('#sikaChatPanel').classList.contains('on')) { try { inp.focus(); } catch {} }
   }
 }
-$('#sikaChatFab').onclick = () => {
-  if (DOCK_OPEN && DOCK_TAB === 'copilot') closeChat(); else openChat();
-};
+/* Floating btc_lord FAB: tap vs drag guard, viewport-safe clamping, edge snap
+   with {edge, yPct} persisted in sikax7_v1, and gentle idle dimming. */
+(function initFab() {
+  const fab = $('#sikaChatFab');
+  if (!fab) return;
+  const GAP = 8;
+  const size = () => fab.offsetWidth || 46;
+  const axisReserve = () => {
+    const tier = window.innerWidth <= 680 ? 62 : window.innerWidth <= 1099 ? 70 : 78;
+    const cv = document.querySelector('#cv');
+    const right = cv ? cv.getBoundingClientRect().right : window.innerWidth;
+    return Math.max(8, window.innerWidth - (right - tier) + 4);
+  };
+  const topBound = () => {
+    const tb = document.querySelector('.topbar');
+    return (tb ? tb.getBoundingClientRect().bottom : 0) + 8;
+  };
+  const bottomBound = () => {
+    const tw = document.querySelector('.dock-wrap');
+    return window.innerHeight - (tw ? tw.offsetHeight : 0) - size() - 8;
+  };
+  const clampY = (y) => Math.min(Math.max(y, topBound()), Math.max(topBound(), bottomBound()));
+  const place = (edge, yPct) => {
+    const s = size();
+    const y = clampY(Math.round(yPct * window.innerHeight));
+    fab.style.left = (edge === 'left' ? GAP : Math.max(GAP, window.innerWidth - s - Math.max(GAP, axisReserve()))) + 'px';
+    fab.style.right = 'auto';
+    fab.style.top = y + 'px';
+    fab.style.bottom = 'auto';
+  };
+  let curEdge = S.fabEdge || 'right';
+  let curY = Number.isFinite(S.fabYPct) ? S.fabYPct : null;
+  const bootPlace = () => {
+    if (!fab.offsetWidth) return; // hidden (Copilot open) — CSS default stays axis-clear
+    if (curY == null) {
+      const r = fab.getBoundingClientRect();
+      if (!S.fabEdge) curEdge = r.left < window.innerWidth / 2 ? 'left' : 'right';
+      curY = Math.min(Math.max(r.top / window.innerHeight, 0.05), 0.92);
+    }
+    place(curEdge, curY);
+  };
+  bootPlace();
+  let drag = null;
+  let suppressClick = false;
+  fab.addEventListener('pointerdown', (e) => {
+    if (e.button != null && e.button !== 0) return;
+    const r = fab.getBoundingClientRect();
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, ox: r.left, oy: r.top, moved: 0, started: false };
+    try { fab.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  fab.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+    if (!drag.started && drag.moved >= 6) { drag.started = true; fab.classList.add('dragging'); }
+    if (!drag.started) return;
+    const s = size();
+    fab.style.left = Math.min(Math.max(drag.ox + dx, GAP), window.innerWidth - s - GAP) + 'px';
+    fab.style.right = 'auto';
+    fab.style.top = clampY(drag.oy + dy) + 'px';
+    fab.style.bottom = 'auto';
+  });
+  const endDrag = (e) => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const started = drag.started;
+    try { fab.releasePointerCapture(drag.id); } catch { /* ignore */ }
+    drag = null;
+    fab.classList.remove('dragging');
+    if (!started) return; // tap: the click handler opens Copilot
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    const r = fab.getBoundingClientRect();
+    const rightX = Math.max(GAP, window.innerWidth - r.width - Math.max(GAP, axisReserve()));
+    curEdge = (r.left - GAP) <= (rightX - r.left) ? 'left' : 'right';
+    curY = Math.round((r.top / window.innerHeight) * 1000) / 1000;
+    S.fabEdge = curEdge;
+    S.fabYPct = curY;
+    save();
+    place(curEdge, curY);
+  };
+  fab.addEventListener('pointerup', endDrag);
+  fab.addEventListener('pointercancel', endDrag);
+  fab.addEventListener('click', () => {
+    if (suppressClick) return;
+    if (DOCK_OPEN && DOCK_TAB === 'copilot') closeChat(); else openChat();
+  });
+  window.addEventListener('resize', () => { if (curY != null) place(curEdge, curY); }, { passive: true });
+  // Gently dim after 4s idle; wake on touch/pointer/key activity.
+  let idle = null;
+  const wake = () => {
+    if (fab.classList.contains('dim')) fab.classList.remove('dim');
+    clearTimeout(idle);
+    idle = setTimeout(() => fab.classList.add('dim'), 4000);
+  };
+  ['pointermove', 'pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, wake, { passive: true }));
+  fab.addEventListener('pointerenter', wake);
+  wake();
+})();
 $('#sikaChatClose').onclick = closeChat;
 $('#sikaChatClear').onclick = clearChat;
 $('#sikaChatForm').onsubmit = e => { e.preventDefault(); sendChat($('#sikaChatInput').value); };

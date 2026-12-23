@@ -8,6 +8,20 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- v1.5.1 mobile polish — draggable `btc_lord` FAB: 46×46 circular avatar with live dot, Pointer
+  Events drag (6px tap-vs-reposition guard), viewport clamping clear of header/toolbar/price axis,
+  edge snap with `{edge, yPct}` persisted in `sikax7_v1`, 4s idle dimming, auto-hide while Copilot
+  is open, tap opens the Dock at full snap.
+
+- True mobile Focus mode (≤680px): one sleek 44px ticker strip (symbol · TF · price/% · ⛶ restore)
+  with brand/extra chrome hidden — chart occupies 78.9% (360×740) to 81.5% (390×844) of the
+  viewport in dark and light. Normal mode keeps compact 32–34px visual buttons with ≥44×44
+  coarse-pointer hit expanders; `.fl-ctrl` controls stay crisp 30px circles.
+
+- v1.5.1 browser gate `tests/test_v151_mobile_polish.py`: focus-strip geometry, FAB drag/snap/
+  persistence/tap, Footprint 2-row split, single-sheet rule, flag-card/deck-×/Latest-pill collision
+  checks at 360×740 and 390×844 (dark + light), and static bundle guards.
+
 - Deployment packaging: minimal production `Dockerfile` (`python:3.12-slim` matching
   `requires-python >=3.12`, pinned `uv 0.13.9`, `uv sync --frozen --no-dev --no-editable` —
   no Playwright/pytest/ruff/bandit in the image, non-root `app` user, all state defaults under
@@ -18,6 +32,19 @@ project uses [Semantic Versioning](https://semver.org/).
   Railway's `healthcheck.railway.app` probe host, and `RAILWAY_RUN_UID=0` for root-owned
   Railway `/data` volumes).
 
+### Fixed
+
+- Footprint Studio on phones: `#fpModeRow` splits into two unclipped rows (4 equal mode buttons,
+  then `Auto | − | A-step | +`) and FP layer toggles form a balanced 3-column grid with the ratio
+  pill spanning the full width — no orphaned "SMC Underlay" row.
+
+- Single-sheet rule: the Unified Dock and the Deck sheet can never stack — opening one closes the
+  other.
+
+- Screenshot-caught collisions at 360–390px: flag-card PQ-APP chrome top-right with the brand stack
+  bottom-left (`max-width: 54%`) and mascot hard-right (no overlap with sika_x7/btc_lord/black
+  star), deck `×` clear of the Media tab, and the `Latest` pill clear of the `VOL` legend and price
+  axis.
 ### Changed
 
 - Performance: bring throttled mobile LCP from 3208ms toward <2500ms (preload WOFF2 fonts, defer

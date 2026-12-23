@@ -381,6 +381,79 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - Live server (restart, `SIKA_RATE_LIMIT_PER_MIN=10000` for capture runs only): `/healthz` 200 `{"status":"ok"}`, `/readyz` `{"status":"ready","checks":{"market_data":true,"ledger":true,"pqc":false}}`, inbound `X-Request-ID: inbound-rid-123456` echoed, `[rid=…]` in access logs, 401 body `{"detail":"bad key","code":"bad key","message":"Invalid API key."}` (no exception text).
 - Known external issues unchanged: YouTube Data API key still 403 PERMISSION_DENIED (web fallback healthy); no `package-lock.json` (no npm locally).
 
+## v1.5.1 mobile UX polish (2026-12-23)
+
+Branch `fix/v1.5.1-mobile-fab-focus-fp` (from `main` @ `57dd0a3`, tag `v1.5.0`).
+
+- **FAB (`#sikaChatFab`):** restyled to a 46×46 circular btc_lord avatar (`--raised-bg` ring,
+  `1px --line-hi` border, `.sika-fab-dot` live dot, text pill hidden); the old `display:none`
+  rules in `components.css` ≤680 and `layout.css` ≤760 were removed. New Pointer Events module in
+  `app.js` (`initFab`): `setPointerCapture` drag with a 6px tap-vs-reposition guard (drag suppresses
+  the click via `suppressClick`), clamped between the topbar bottom +8 and the dock-wrap top −8,
+  right-edge placement reserves the live price-axis band (`axisReserve` derives from `#cv` rect per
+  tier), edge snap left/right on release with `{fabEdge, fabYPct}` persisted in `sikax7_v1`
+  (normalized at boot, re-placed on resize), 4s idle `.dim` → wake on pointer/key activity, and
+  `html.dock-open[data-dock-tab="copilot"] .sika-fab { display:none }` while Copilot is open.
+  Base CSS defaults (`right:104px` / ≤680 `right:74px`) keep the axis clear before JS boots.
+- **Focus mode (≤680px, `html.hide-panels`):** ONE 44px ticker strip — `.sym-box` (LED + symbol),
+  TF badge, price/%, and only `#bPanels` (⛶ restore) in the chrome; brand, `.stats-inline`, spacer,
+  `#bTz`, Dock/Deck/Movers/API-key/Setup buttons and the risk bar are hidden. Normal mode keeps a
+  compact 3-row header (32–34px visual buttons) with invisible `::after { inset:-7px }` hit
+  expanders on the coarse-pointer compact group (32px visual + 14px = ≥44px hit), and
+  `.fl-ctrl button` stays a crisp 30px circle with its own expander.
+- **Footprint Studio (≤680px):** `#smcBar #fpModeRow` gets `flex-wrap: wrap` (out-specifying the
+  container-query `#smcBar .ind-row { flex-wrap: nowrap }`) — row 1 is 4 equal
+  `Bid×Ask|BA+Hist|Delta|Volume` buttons (`nowrap`, zero text clipping), row 2 is
+  `Auto|−|A-step|+` (`.step-cluster { order:9; flex:1 1 100% }`). FP layer toggles render into
+  `#cLayers`; with `[data-fplayer]` present it becomes a 3-column grid (9 toggles = 3 full rows)
+  and the ratio/VA pill spans `1 / -1` full width (`width:100%` beats the inline
+  `margin-left:auto`, `max-width:none` beats `#smcBar .smc-pill` 42vw cap).
+- **Single-sheet rule:** `setDockTab()` closes the Deck sheet (`setDeckSheet(false)`) and
+  `setDeckSheet(true)` closes the Unified Dock (`closeDock()` when `DOCK_OPEN`) — the two sheets
+  can never stack.
+- **Collisions:** deck-sheet brand stack forced to `left:12px; bottom:8px; transform:none;
+  max-width:min(54%,170px)` (bottom-left, clear of the hard-right mascot
+  `right:8px; bottom:-2px; height:calc(var(--bot-s,.92)*78%)` and the top-right static
+  `#benPqcBtn` chrome), `html.deck-sheet-open .deck-mobile-tabs` padding-right 44→58px (deck `×`
+  clear of the Media tab), latest-pill ≤680 → `bottom:58px; right:68px` (clear of the `#lg` VOL
+  legend and left of the price axis).
+
+### Evidence
+
+- **New gate `tests/test_v151_mobile_polish.py`** (opt-in `SIKA_BROWSER_TESTS=1`, imports
+  `_context`/`browser`/`live_server` fixtures from the Phase 7 matrix): 11 tests × 360×740 &
+  390×844 × dark/light — focus strip ≤48px with brand/TZ/Dock/API-key/Setup hidden and
+  `#cv` ratio ≥0.78; FAB 46×46 axis/toolbar/header-clear with 8px live dot, idle dim + wake,
+  coarse 30px `.fl-ctrl` + `::after` expander; drag ≥6px → edge snap + `sikax7_v1` persistence
+  across reload (re-injected after the matrix fixture's per-navigation init-script seed) + tap →
+  Dock copilot full-snap with send form visible and FAB hidden; `#fpModeRow` 4-on-a-row + cluster
+  row 2 with `scrollWidth ≤ clientWidth` (expanders neutralised during measurement), `#cLayers`
+  `display:grid` 3×3 + full-width pill; single-sheet transitions (pulse→book, book→pulse);
+  flag-card pairwise non-overlap (PQ-APP/sika_x7/mascot), placements, deck `×` vs Media tab,
+  Latest vs `#lg`; static guards (no `.sika-fab` `display:none` outside Copilot-open, expander +
+  focus-strip + fp-row rules present in the built bundle). **All 11 pass** (dark + light).
+- **Exact focus-mode chart ratio** (state-asserted captures): **78.92%** of viewport at 360×740
+  (topbar **44px**), **81.52%** at 390×844 (topbar **44px**) — identical in dark and light.
+- **Screenshots** (16, capture-time DOM-state asserted + PIL pixel-verified):
+  `/tmp/opencode/v151b/{normal,focus,fp-rows,flag}-{360x740,390x844}-{dark,light}.png`.
+- **Commands:**
+  - `uv run pytest -o addopts='' -q --disable-warnings` → **359 passed, 21 skipped** (11 new
+    browser-gate tests skip without `SIKA_BROWSER_TESTS=1`)
+  - `SIKA_BROWSER_TESTS=1 uv run pytest -o addopts='' -q tests/test_browser_matrix.py tests/test_v151_mobile_polish.py` → **20 passed, 1 skipped** (axe needs `AXE_PATH`)
+  - `node --test` → **22 passed**; `node scripts/check_frontend_globals.mjs` → OK
+  - `uv run ruff check tests/test_v151_mobile_polish.py` → All checks passed (repo-wide 71
+    pre-existing errors only in untouched files: `ta_booking_plugin` 34, `news_catalyst_tool` 26,
+    `third_eye` 4, `telegram_bot` 3, `risk_intel` 2, `sika_speech_worker` 2)
+  - `uv run bandit -r src -ll -q` → exit 0; `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact` → no leaks
+  - Build: `ESBUILD_BIN=… node scripts/build_frontend.mjs` → `app.js 444.9 KB · app.css 209.9 KB · 4 woff2`;
+    built CSS starts with `@layer tokens, base, layout, components, themes;` (Phase 1A layer tests
+    green); pre-paint inline script untouched by this branch (`sika_x7_ui.html` diff = the FAB dot
+    span only) so the CSP `sha256` header is unchanged.
+- Known follow-ups logged in `CHANGELOG [Unreleased]`: mobile LCP 3208→<2500ms and the 71
+  pre-existing ruff errors (both out of scope for this pass). Owner note for review: a true
+  2-row normal-mode header at 360px would require hiding `.brand` or icon-only top-acts — rejected
+  here per the identity rule; the measurable 1×44px gate is the focus-mode strip.
+
 ## Deploy packaging — Dockerfile, railway.toml, .dockerignore (2026-12-23)
 
 Branch `chore/docker-railway-deploy` (from `main` @ `57dd0a3`). No Python/JS runtime code changed;
@@ -436,4 +509,4 @@ adds `Dockerfile`, `.dockerignore`, `railway.toml`, `docs/DEPLOY.md` and the CHA
   builder steps + CMD were emulated locally — re-run on a Docker-enabled host before production.
 
 ## Next gate
-**STOP for owner review — merge deploy-packaging PR and review PR #11 (v1.5.1 mobile polish).**
+**PR #11 (v1.5.1) and the deploy-packaging PR are merged to `main`; next gate: deploy on Railway/Render and verify `/healthz` on the public URL.**
