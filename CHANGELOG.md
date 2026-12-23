@@ -6,73 +6,90 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- `/healthz` (fast liveness) and `/readyz` (wiring booleans only) probes; legacy `/health` stays.
-- `X-Request-ID` middleware that reuses a sane inbound id or generates UUIDv4, echoes it on every
-  response, and tags sanitized logs with `[rid=...]`.
-- OpenAPI/frontend contract test: every `/api/*` path used by the frontend must exist in the backend
-  schema, key response fields are asserted, and error bodies must keep `{code, message}` without
-  leaking exceptions, paths, credentials, or provider keys.
-- CI browser smoke job: Playwright core matrix (360×740, 844×390, 1366×768, 1920×1080; dark/light),
-  chart-height thresholds, zero overflow/CSP/JS errors, pinned `axe-core` AA scan, and a throttled
-  mobile CWV snapshot.
-- Contributor scaffolding: pull-request template, bug/feature issue forms, `.editorconfig`, and this
-  changelog.
-
 ### Changed
 
-- Bounded upstream retries with exponential backoff: Binance public reads (3 attempts, 429/5xx aware,
-  `Retry-After` clamped) and idempotent GETs in the video/news `requests` sessions. Trade POSTs stay
-  single-shot by design.
-- Explicit LLM timeouts for judge (`60s`) and voice-script (`30s`) runs; chat/why already had bounds.
-- Light-theme contrast: `--up`, `--dn`, and `--fp-cyan` darkened to meet WCAG AA on light surfaces.
-- Termux guide renamed to [`docs/TERMUX_INSTALL.md`](./docs/TERMUX_INSTALL.md).
-
-### Fixed
-
-- Raw credential URLs (`postgres://user:pass@host`) are now redacted in logs and rejected by
-  `error_payload`, so they cannot leak through `detail`/`message`.
-- `scripts/check_frontend_globals.mjs` escapes every regex metacharacter (CodeQL alert).
-
-### Security
-
-- No endpoint returns `str(exception)`; the 500 handler logs the sanitized exception with the request
-  id and responds with the generic `ERROR` code.
-- `/readyz` exposes booleans only (market-data wiring, ledger, PQC availability) — never paths, key
-  ids, or secret values.
+- Performance: bring throttled mobile LCP from 3208ms toward <2500ms (preload WOFF2 fonts, defer
+  non-critical dock scripts).
+- Lint: clear the 69 pre-existing `ruff` warnings in files untouched by v1.5.0
+  (`ta_booking_plugin`, `news_catalyst_tool`, `third_eye`, `telegram_bot`, `risk_intel`).
 
 ## [1.5.0] - 2026-12-23
+
 
 ### Added
 
 - Phone layout and Android performance pass: 56px collapsed media deck with bottom sheets, chart
   space recovery, Copilot full-height phone sheet with keyboard inset, safe-area/touch targets,
   music back button, PQC phone sheet, 9-viewport browser baselines.
+
 - Post-quantum security module: HPKE vault, ML-DSA-65 signing, Scrypt + AES-256-GCM keystore,
   `/api/security/*`, shield status sheet, and CBOM.
+
 - Read-only `btc_lord` copilot, Voice Pulse media card (YouTube + web fallback + music), Risk Intel,
   TA booking codes, and the `#0b0b0b` obsidian terminal.
+
 - Accessibility: WCAG 2.2 AA contrast fixes, `prefers-contrast`/`forced-colors` states, keyboard
   shortcuts/dialogs, 11px type floor, 44px coarse-pointer targets.
+
 - CI hardening: gitleaks secret scan, bandit, pip-audit, pytest, CodeQL, frontend globals/unit tests,
   and the new browser/axe matrix.
+
+- `/healthz` (fast liveness) and `/readyz` (wiring booleans only) probes; legacy `/health` stays.
+
+- `X-Request-ID` middleware that reuses a sane inbound id or generates UUIDv4, echoes it on every
+  response, and tags sanitized logs with `[rid=...]`.
+
+- OpenAPI/frontend contract test: every `/api/*` path used by the frontend must exist in the backend
+  schema, key response fields are asserted, and error bodies must keep `{code, message}` without
+  leaking exceptions, paths, credentials, or provider keys.
+
+- CI browser smoke job: Playwright core matrix (360×740, 844×390, 1366×768, 1920×1080; dark/light),
+  chart-height thresholds, zero overflow/CSP/JS errors, pinned `axe-core` AA scan, and a throttled
+  mobile CWV snapshot.
+
+- Contributor scaffolding: pull-request template, bug/feature issue forms, `.editorconfig`, and this
+  changelog.
+
 
 ### Changed
 
 - Unified CSS layers (`tokens, base, layout, components, themes`), ES-module frontend bundled with
   esbuild, self-hosted fonts, strict CSP with hashed pre-paint script.
+
 - Warm comfort mode is `data-theme="dark"` + `data-comfort="1"`; dark stays exactly `#0b0b0b`.
+
+- Bounded upstream retries with exponential backoff: Binance public reads (3 attempts, 429/5xx aware,
+  `Retry-After` clamped) and idempotent GETs in the video/news `requests` sessions. Trade POSTs stay
+  single-shot by design.
+
+- Explicit LLM timeouts for judge (`60s`) and voice-script (`30s`) runs; chat/why already had bounds.
+
+- Light-theme contrast: `--up`, `--dn`, and `--fp-cyan` darkened to meet WCAG AA on light surfaces.
+
+- Termux guide renamed to [`docs/TERMUX_INSTALL.md`](./docs/TERMUX_INSTALL.md).
+
 
 ### Fixed
 
 - Pan direction/inertia, zero forced layout reads while dragging, mobile 60fps regressions, clipped
   SMC pills, partial-flow/time-axis/live-price labels, PQC/mascot overlap, and single `Latest` pill.
 
+- Raw credential URLs (`postgres://user:pass@host`) are now redacted in logs and rejected by
+  `error_payload`, so they cannot leak through `detail`/`message`.
+
+- `scripts/check_frontend_globals.mjs` escapes every regex metacharacter (CodeQL alert).
+
+
 ### Security
 
 - Session API key stays in `sessionStorage`; generated keys are mode `600`, directory `700`, and only
   a fingerprint is printed. Errors are normalized to `{code, message}` and logs are redacted.
+
+- No endpoint returns `str(exception)`; the 500 handler logs the sanitized exception with the request
+  id and responds with the generic `ERROR` code.
+
+- `/readyz` exposes booleans only (market-data wiring, ledger, PQC availability) — never paths, key
+  ids, or secret values.
 
 [Unreleased]: https://github.com/Ayehnor99/sika-x7-agent/compare/v1.5.0...HEAD
 [1.5.0]: https://github.com/Ayehnor99/sika-x7-agent/releases/tag/v1.5.0
