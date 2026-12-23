@@ -1,0 +1,63 @@
+# Keep the image context to what the build actually copies:
+#   Dockerfile, pyproject.toml, uv.lock, README.md, src/
+# Everything below is secrets, local state, dev tooling, or tests.
+
+# VCS / CI
+.git
+.gitignore
+.github
+.dockerignore
+Dockerfile
+railway.toml
+
+# Secrets and local env (never bake into the image)
+.env
+.env.*
+secrets/
+*.pem
+*.key
+
+# Local databases, PQC keyring and runtime state
+data/
+.run/
+sika_speech/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.pqc.json
+*.log
+
+# Python caches / virtualenvs / build artifacts
+.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Tests, docs, dev-only tooling and non-runtime service scripts
+tests/
+tests-js/
+docs/
+scripts/
+node_modules/
+package.json
+sika_speech_worker.py
+modal_sika_voice.py
+
+# Notebooks / editor / OS state
+.ipynb_checkpoints/
+.virtual_documents/
+*.ipynb
+anaconda_projects/
+.DS_Store

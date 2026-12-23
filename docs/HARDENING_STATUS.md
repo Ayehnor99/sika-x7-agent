@@ -381,5 +381,55 @@ uv run ruff check <changed Python/test files>       -> All checks passed!
   - Live server (restart, `SIKA_RATE_LIMIT_PER_MIN=10000` for capture runs only): `/healthz` 200 `{"status":"ok"}`, `/readyz` `{"status":"ready","checks":{"market_data":true,"ledger":true,"pqc":false}}`, inbound `X-Request-ID: inbound-rid-123456` echoed, `[rid=…]` in access logs, 401 body `{"detail":"bad key","code":"bad key","message":"Invalid API key."}` (no exception text).
 - Known external issues unchanged: YouTube Data API key still 403 PERMISSION_DENIED (web fallback healthy); no `package-lock.json` (no npm locally).
 
+## Deploy packaging — Dockerfile, railway.toml, .dockerignore (2026-12-23)
+
+Branch `chore/docker-railway-deploy` (from `main` @ `57dd0a3`). No Python/JS runtime code changed;
+adds `Dockerfile`, `.dockerignore`, `railway.toml`, `docs/DEPLOY.md` and the CHANGELOG entry.
+
+- **Dockerfile:** `python:3.12-slim` (matches `requires-python >=3.12`) + pinned
+  `ghcr.io/astral-sh/uv:0.13.9`; dependency layer `uv sync --frozen --no-dev --no-install-project`
+  then source layer with static-asset guards (`sika_x7_ui.html`, `built/app.js`, `built/app.css`)
+  and `uv sync --frozen --no-dev --no-editable` — no Playwright/pytest/ruff/bandit in the image;
+  package data carries `api/static/**`. Bytecode compilation was dropped after measuring
+  ~97 MB of `__pycache__` in the 440 MB venv; remaining big pieces are `imageio-ffmpeg` 165 MB
+  (bundled ffmpeg), pandas 82 MB, numpy 66 MB. Runtime stage: non-root `app` uid 10001, `/data`
+  owned by app, all state paths defaulted into `/data` and env-overridable, Docker `HEALTHCHECK`
+  via python-urllib against `/healthz`.
+- **CLI flags verified with `sika-x7 serve --help`:** `serve` accepts `--host`, `--port`,
+  `--allow-public`, `--insecure-public`. Non-loopback bind requires `--allow-public` (verified:
+  `sika-x7: error: refusing non-loopback bind without --allow-public`); plaintext non-loopback
+  additionally requires `SIKA_TLS_TERMINATED=1` (or `--insecure-public`). Image CMD:
+  `sh -c "exec sika-x7 serve --host 0.0.0.0 --port ${PORT:-8060} --allow-public"` with
+  `SIKA_TLS_TERMINATED=1` in ENV (Railway/Render terminate TLS at the edge).
+- **Deployment gotcha documented in `docs/DEPLOY.md`:** `TrustedHostMiddleware` defaults to
+  loopback hosts only — set `SIKA_API_KEY` and
+  `SIKA_ALLOWED_HOSTS=<app-domain>,127.0.0.1,localhost` or public traffic and health probes get
+  400. Railway volume mounts at `/data`; Render Free has no persistent disks (paid disk +
+  blueprint snippet documented).
+- **`.dockerignore`:** excludes `.env*`, `.git`, `tests/`, `docs/`, `scripts/`, `data/`, `.run/`,
+  `sika_speech/`, DBs, PQC keys, caches; verified all 88 required tracked build inputs
+  (`pyproject.toml`, `uv.lock`, `README.md`, `src/**`) survive the ignore list.
+
+### Evidence
+
+- **Simulated builder stage** in `/tmp/opencode/imgsim` (no usable Docker daemon here:
+  `docker ps` → permission denied on `/var/run/docker.sock`):
+  `UV_PROJECT_ENVIRONMENT=… uv sync --frozen --no-dev --no-install-project` then `--no-editable`
+  → installed package includes `sika_x7_agent/api/static/sika_x7_ui.html`,
+  `api/static/built/app.js`, `app.css`, `fonts/`; venv 440 MB with bytecode compile before drop.
+- **Boot smoke** with the Dockerfile env + fresh data dir on port 8099 using the exact CMD:
+  `/healthz` → `{"status":"ok"}`, `/` → HTTP 200, HEALTHCHECK python one-liner exit 0;
+  `sika_x7.db`, `catalyst_cache.sqlite`, `ta_bookings.db`, `video_pulse.db` (+ `-wal`/`-shm`)
+  created inside the data dir; cwd stayed empty (0 files).
+- **`railway.toml`** parses (tomllib): `builder=DOCKERFILE`, `dockerfilePath=Dockerfile`,
+  `healthcheckPath=/healthz`, `healthcheckTimeout=30`, `ON_FAILURE`, max 3 retries.
+- `uv run pytest -o addopts='' -q --disable-warnings` → **359 passed, 10 skipped**
+- `node --test` → 22 passed; `node scripts/check_frontend_globals.mjs` → OK
+- `uv run ruff check .` → 71 pre-existing errors in untouched files (no Python changed);
+  `uv run bandit -r src -ll -q` → exit 0;
+  `gitleaks detect --source . --config .gitleaks.toml` → no leaks.
+- Not run: `docker build` / `docker run` (daemon socket permission denied in this environment);
+  builder steps + CMD were emulated locally — re-run on a Docker-enabled host before production.
+
 ## Next gate
-**STOP for owner review — merge this PR, then tag `v1.5.0`.**
+**STOP for owner review — merge deploy-packaging PR and review PR #11 (v1.5.1 mobile polish).**

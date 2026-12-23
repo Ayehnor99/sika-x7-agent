@@ -6,6 +6,16 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Deployment packaging: minimal production `Dockerfile` (`python:3.12-slim` matching
+  `requires-python >=3.12`, pinned `uv 0.13.9`, `uv sync --frozen --no-dev --no-editable` —
+  no Playwright/pytest/ruff/bandit in the image, non-root `app` user, all state defaults under
+  `/data` for a mounted volume, `/healthz` healthcheck, CMD
+  `sika-x7 serve --host 0.0.0.0 --port ${PORT:-8060} --allow-public` with
+  `SIKA_TLS_TERMINATED=1`), `.dockerignore`, `railway.toml`, and `docs/DEPLOY.md` (Railway +
+  Render notes for 512 MB containers, required `SIKA_API_KEY` + `SIKA_ALLOWED_HOSTS`).
+
 ### Changed
 
 - Performance: bring throttled mobile LCP from 3208ms toward <2500ms (preload WOFF2 fonts, defer
