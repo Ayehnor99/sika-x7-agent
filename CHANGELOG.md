@@ -22,6 +22,16 @@ project uses [Semantic Versioning](https://semver.org/).
   persistence/tap, Footprint 2-row split, single-sheet rule, flag-card/deck-×/Latest-pill collision
   checks at 360×740 and 390×844 (dark + light), and static bundle guards.
 
+- Deployment packaging: minimal production `Dockerfile` (`python:3.12-slim` matching
+  `requires-python >=3.12`, pinned `uv 0.13.9`, `uv sync --frozen --no-dev --no-editable` —
+  no Playwright/pytest/ruff/bandit in the image, non-root `app` user, all state defaults under
+  `/data` for a mounted volume, `/healthz` healthcheck, CMD
+  `sika-x7 serve --host 0.0.0.0 --port ${PORT:-8060} --allow-public` with
+  `SIKA_TLS_TERMINATED=1`), `.dockerignore`, `railway.toml`, and `docs/DEPLOY.md` (Railway +
+  Render notes for 512 MB containers, required `SIKA_API_KEY` + `SIKA_ALLOWED_HOSTS` including
+  Railway's `healthcheck.railway.app` probe host, and `RAILWAY_RUN_UID=0` for root-owned
+  Railway `/data` volumes).
+
 ### Fixed
 
 - Footprint Studio on phones: `#fpModeRow` splits into two unclipped rows (4 equal mode buttons,
@@ -35,7 +45,6 @@ project uses [Semantic Versioning](https://semver.org/).
   bottom-left (`max-width: 54%`) and mascot hard-right (no overlap with sika_x7/btc_lord/black
   star), deck `×` clear of the Media tab, and the `Latest` pill clear of the `VOL` legend and price
   axis.
-
 ### Changed
 
 - Performance: bring throttled mobile LCP from 3208ms toward <2500ms (preload WOFF2 fonts, defer
