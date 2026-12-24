@@ -4591,6 +4591,8 @@ function riTrickClass(t) {
   S2.hidePanels = !!S2.hidePanels;
   S2.showPulse = S2.showPulse !== false;
   S2.showCenter = S2.showCenter !== false;
+  S2.fabEdge = S2.fabEdge === "left" ? "left" : S2.fabEdge === "right" ? "right" : null;
+  S2.fabYPct = Number.isFinite(+S2.fabYPct) && +S2.fabYPct > 0 ? +S2.fabYPct : null;
   S2.fp = false;
   S2.centerTab = "smc";
   S2.type = "candle";
@@ -5425,6 +5427,7 @@ function riTrickClass(t) {
   function setDeckSheet(open, tab) {
     const next = !!open && compactDeckPortrait();
     if (tab) setMobileDeckTab(tab);
+    if (next && DOCK_OPEN) closeDock();
     document.documentElement.classList.toggle("deck-sheet-open", next);
     const btn = $("#deckSheetBg");
     if (btn) btn.setAttribute("aria-hidden", String(!next));
@@ -5886,6 +5889,7 @@ Research context only — not a trade signal.`;
     const root = document.documentElement;
     root.classList.add("dock-open");
     root.dataset.dockTab = tab;
+    if (root.classList.contains("deck-sheet-open")) setDeckSheet(false);
     const dock = $("#drawer");
     if (dock) {
       dock.classList.add("on");
@@ -6632,10 +6636,116 @@ Research context only — not a trade signal.`;
       }
     }
   }
-  $("#sikaChatFab").onclick = () => {
-    if (DOCK_OPEN && DOCK_TAB === "copilot") closeChat();
-    else openChat();
-  };
+  (function initFab() {
+    const fab = $("#sikaChatFab");
+    if (!fab) return;
+    const GAP = 8;
+    const size = () => fab.offsetWidth || 46;
+    const axisReserve = () => {
+      const tier = window.innerWidth <= 680 ? 62 : window.innerWidth <= 1099 ? 70 : 78;
+      const cv2 = document.querySelector("#cv");
+      const right = cv2 ? cv2.getBoundingClientRect().right : window.innerWidth;
+      return Math.max(8, window.innerWidth - (right - tier) + 4);
+    };
+    const topBound = () => {
+      const tb = document.querySelector(".topbar");
+      return (tb ? tb.getBoundingClientRect().bottom : 0) + 8;
+    };
+    const bottomBound = () => {
+      const tw = document.querySelector(".dock-wrap");
+      return window.innerHeight - (tw ? tw.offsetHeight : 0) - size() - 8;
+    };
+    const clampY = (y) => Math.min(Math.max(y, topBound()), Math.max(topBound(), bottomBound()));
+    const place = (edge, yPct) => {
+      const s = size();
+      const y = clampY(Math.round(yPct * window.innerHeight));
+      fab.style.left = (edge === "left" ? GAP : Math.max(GAP, window.innerWidth - s - Math.max(GAP, axisReserve()))) + "px";
+      fab.style.right = "auto";
+      fab.style.top = y + "px";
+      fab.style.bottom = "auto";
+    };
+    let curEdge = S2.fabEdge || "right";
+    let curY = Number.isFinite(S2.fabYPct) ? S2.fabYPct : null;
+    const bootPlace = () => {
+      if (!fab.offsetWidth) return;
+      if (curY == null) {
+        const r = fab.getBoundingClientRect();
+        if (!S2.fabEdge) curEdge = r.left < window.innerWidth / 2 ? "left" : "right";
+        curY = Math.min(Math.max(r.top / window.innerHeight, 0.05), 0.92);
+      }
+      place(curEdge, curY);
+    };
+    bootPlace();
+    let drag2 = null;
+    let suppressClick = false;
+    fab.addEventListener("pointerdown", (e) => {
+      if (e.button != null && e.button !== 0) return;
+      const r = fab.getBoundingClientRect();
+      drag2 = { id: e.pointerId, x0: e.clientX, y0: e.clientY, ox: r.left, oy: r.top, moved: 0, started: false };
+      try {
+        fab.setPointerCapture(e.pointerId);
+      } catch {
+      }
+    });
+    fab.addEventListener("pointermove", (e) => {
+      if (!drag2 || e.pointerId !== drag2.id) return;
+      const dx = e.clientX - drag2.x0;
+      const dy = e.clientY - drag2.y0;
+      drag2.moved = Math.max(drag2.moved, Math.hypot(dx, dy));
+      if (!drag2.started && drag2.moved >= 6) {
+        drag2.started = true;
+        fab.classList.add("dragging");
+      }
+      if (!drag2.started) return;
+      const s = size();
+      fab.style.left = Math.min(Math.max(drag2.ox + dx, GAP), window.innerWidth - s - GAP) + "px";
+      fab.style.right = "auto";
+      fab.style.top = clampY(drag2.oy + dy) + "px";
+      fab.style.bottom = "auto";
+    });
+    const endDrag = (e) => {
+      if (!drag2 || e && e.pointerId !== drag2.id) return;
+      const started = drag2.started;
+      try {
+        fab.releasePointerCapture(drag2.id);
+      } catch {
+      }
+      drag2 = null;
+      fab.classList.remove("dragging");
+      if (!started) return;
+      suppressClick = true;
+      setTimeout(() => {
+        suppressClick = false;
+      }, 0);
+      const r = fab.getBoundingClientRect();
+      const rightX = Math.max(GAP, window.innerWidth - r.width - Math.max(GAP, axisReserve()));
+      curEdge = r.left - GAP <= rightX - r.left ? "left" : "right";
+      curY = Math.round(r.top / window.innerHeight * 1e3) / 1e3;
+      S2.fabEdge = curEdge;
+      S2.fabYPct = curY;
+      save();
+      place(curEdge, curY);
+    };
+    fab.addEventListener("pointerup", endDrag);
+    fab.addEventListener("pointercancel", endDrag);
+    fab.addEventListener("click", () => {
+      if (suppressClick) return;
+      if (DOCK_OPEN && DOCK_TAB === "copilot") closeChat();
+      else openChat();
+    });
+    window.addEventListener("resize", () => {
+      if (curY != null) place(curEdge, curY);
+    }, { passive: true });
+    let idle = null;
+    const wake = () => {
+      if (fab.classList.contains("dim")) fab.classList.remove("dim");
+      clearTimeout(idle);
+      idle = setTimeout(() => fab.classList.add("dim"), 4e3);
+    };
+    ["pointermove", "pointerdown", "keydown", "touchstart"].forEach((t) => window.addEventListener(t, wake, { passive: true }));
+    fab.addEventListener("pointerenter", wake);
+    wake();
+  })();
   $("#sikaChatClose").onclick = closeChat;
   $("#sikaChatClear").onclick = clearChat;
   $("#sikaChatForm").onsubmit = (e) => {
