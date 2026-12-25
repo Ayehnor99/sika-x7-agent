@@ -521,4 +521,4 @@ mode 600); changing `SIKA_API_KEY` discards it.
 - `node --test tests-js/*.test.mjs` → 22 passed; `check_frontend_globals.mjs` OK
 - `ruff check` on the changed Python files → passed
 - Local browser run: after rotating, old key → 401, new key → 200, 0 console errors
-- `app.css` not rebuilt (no style change). Not run: browser-gate tests, bandit, gitleaks.
+- `app.css` not rebuilt (no style change). `bandit -r src -ll` → exit 0. Not run: browser-gate tests, gitleaks.
