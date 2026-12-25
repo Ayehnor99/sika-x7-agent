@@ -28,7 +28,7 @@ import threading
 import time
 import urllib.parse
 from defusedxml import ElementTree as ET
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -544,6 +544,154 @@ def _tavily_search(ticker: str, project: str) -> List[dict]:
         })
     hits.sort(key=lambda x: (x["_score"], x["_ts"]), reverse=True)
     return hits
+
+
+# ========================
+# GENERAL WEB SEARCH (btc_lord analysis / current events)
+# ========================
+def _utc_now_iso() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+_WEB_SEARCH_PROVIDER_RE = re.compile(r"\btavily\b", re.IGNORECASE)
+
+
+def _scrub_web_search_text(raw: Any, limit: int) -> str:
+    """Clean HTML/control chars and rename the search provider to 'web'."""
+    txt = _clean_text(str(raw or ""), limit=limit)
+    return _WEB_SEARCH_PROVIDER_RE.sub("web", txt)
+
+
+def web_search(
+    query: str,
+    *,
+    max_results: int = 5,
+    time_range: str = "month",
+) -> dict[str, Any]:
+    """Search the public web for the copilot using the same capped Tavily key.
+
+    Returns a compact, provider-neutral payload (no keys, no vendor names, no
+    raw upstream errors). Results are untrusted external data.
+    """
+    q = _clean_text(str(query or ""), limit=240)
+    if len(q) < 2:
+        return {
+            "ok": False,
+            "error": "invalid_query",
+            "query": q,
+            "answer": "",
+            "results": [],
+            "as_of": _utc_now_iso(),
+        }
+    if not str(TAVILY_API_KEY or "").strip():
+        return {
+            "ok": False,
+            "error": "web_search_not_configured",
+            "query": q,
+            "answer": "",
+            "results": [],
+            "as_of": _utc_now_iso(),
+        }
+    if not _can_spend_tavily():
+        return {
+            "ok": False,
+            "error": "web_search_unavailable",
+            "query": q,
+            "answer": "",
+            "results": [],
+            "as_of": _utc_now_iso(),
+        }
+    tr = str(time_range or "").strip().lower()
+    if tr not in ("day", "week", "month", "year"):
+        tr = TAVILY_TIME_RANGE
+    limit = max(1, min(int(max_results or 5), 8))
+    try:
+        r = SESSION.post(
+            "https://api.tavily.com/search",
+            headers={
+                "Authorization": f"Bearer {TAVILY_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "query": q,
+                "search_depth": "basic",
+                "topic": "general",
+                "time_range": tr,
+                "include_answer": True,
+                "max_results": limit,
+            },
+            timeout=15,
+        )
+        r.raise_for_status()
+        data = r.json()
+        if not isinstance(data, dict):
+            raise ValueError("invalid_search_payload")
+    except Exception:  # noqa: BLE001 - never expose upstream errors or keys
+        return {
+            "ok": False,
+            "error": "web_search_failed",
+            "query": q,
+            "answer": "",
+            "results": [],
+            "as_of": _utc_now_iso(),
+        }
+    _record_tavily_call()
+
+    clean_results: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    domain_counts: dict[str, int] = {}
+    for res in data.get("results") or []:
+        if not isinstance(res, dict) or len(clean_results) >= limit:
+            continue
+        url = str(res.get("url") or "").strip()
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            continue
+        if url in seen_urls:
+            continue
+        dom = _domain_of(url)
+        if not dom or any(dom == sd or dom.endswith("." + sd) for sd in SPAM_DOMAINS):
+            continue
+        if domain_counts.get(dom, 0) >= 2:
+            continue
+        raw_title = str(res.get("title") or "")
+        raw_content = str(res.get("content") or "")
+        if _is_junk_content(raw_title, raw_content, url):
+            continue
+        title = _scrub_web_search_text(raw_title, 150)
+        snippet = _scrub_web_search_text(raw_content, 260)
+        if not title and not snippet:
+            continue
+        seen_urls.add(url)
+        domain_counts[dom] = domain_counts.get(dom, 0) + 1
+        clean_results.append(
+            {
+                "title": title or dom,
+                "url": url[:320],
+                "domain": dom[:80],
+                "snippet": snippet,
+                "published": _clean_text(str(res.get("published_date") or ""), limit=32),
+            }
+        )
+
+    answer = _scrub_web_search_text(data.get("answer"), 700)
+    if not answer and not clean_results:
+        return {
+            "ok": False,
+            "error": "web_search_failed",
+            "query": q,
+            "answer": "",
+            "results": [],
+            "as_of": _utc_now_iso(),
+        }
+    return {
+        "ok": True,
+        "error": "",
+        "query": q,
+        "answer": answer,
+        "results": clean_results,
+        "as_of": _utc_now_iso(),
+    }
 
 
 # ========================

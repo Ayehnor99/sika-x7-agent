@@ -129,6 +129,8 @@ class ChatSession:
         videos: dict[str, Any] | None = None,
         music: dict[str, Any] | None = None,
         video_finder: Any | None = None,
+        web_search: dict[str, Any] | None = None,
+        web_search_loader: Any | None = None,
     ) -> dict[str, Any]:
         text = str(message or "").strip()
         if not text:
@@ -180,6 +182,8 @@ class ChatSession:
                 videos=videos,
                 music=music,
                 video_finder=video_finder,
+                web_search=web_search,
+                web_search_loader=web_search_loader,
             )
             self._turns.append(list(run.new_messages))
             self._trim_turns()
