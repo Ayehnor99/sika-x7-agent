@@ -1558,6 +1558,31 @@ class AgentService:
                     "error": type(e).__name__,
                 }
 
+        def _load_web_search(load_query: str) -> dict[str, Any]:
+            from . import news_catalyst_tool as nct
+
+            try:
+                res = nct.web_search(load_query, max_results=4)
+            except Exception:  # noqa: BLE001 - web search must never break chat
+                return {
+                    "ok": False,
+                    "error": "web_search_failed",
+                    "query": str(load_query or "")[:160],
+                    "answer": "",
+                    "results": [],
+                }
+            try:
+                self.ledger.add_audit(
+                    "web_search",
+                    {
+                        "ok": bool(res.get("ok")),
+                        "results": len(res.get("results") or []),
+                    },
+                )
+            except Exception:  # noqa: BLE001 - audit must never break chat
+                pass
+            return res
+
         # btc_lord media card hooks: music playback + video search on intent only.
         music_ctx: dict[str, Any] | None = None
         video_ctx: dict[str, Any] | None = None
@@ -1645,6 +1670,7 @@ class AgentService:
             videos=video_for_llm,
             music=music_ctx if (music_ctx and music_ctx.get("videos")) else None,
             video_finder=_load_videos,
+            web_search_loader=_load_web_search,
         )
         self.ledger.add_audit(
             "chat",
