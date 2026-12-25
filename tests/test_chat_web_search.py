@@ -260,7 +260,7 @@ def test_analysis_chat_injects_web_search_into_lean_prompt(monkeypatch):
     assert calls == ["the latest SEC crypto rules"]
     prompt = captured[0]
     assert "web_search" in prompt
-    assert "www.sec.gov" in prompt
+    assert "https://www.sec.gov/news/statement/crypto" in prompt
     assert "web reports the SEC published new exchange guidance." in prompt
     assert "tavily" not in prompt.lower()
     assert "Untrusted external web data" in prompt
