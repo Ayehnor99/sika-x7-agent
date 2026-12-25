@@ -20,7 +20,8 @@ const WSURL = 'wss://fstream.binance.com/market/stream?streams=';
 const KEY_STORE = ['sika_x7','api','key'].join('_');
 function getApiKey() { try { return sessionStorage.getItem(KEY_STORE) || ''; } catch { return ''; } }
 function setApiKey(v) { try { if (v) sessionStorage.setItem(KEY_STORE, v); else sessionStorage.removeItem(KEY_STORE); } catch {} }
-function showKeyModal(msg) { const m = $('#keyModal'); if (!m) return; m.classList.add('on'); $('#apiKeyInput').value = ''; if (msg) toast(msg); setTimeout(() => { try { $('#apiKeyInput').focus(); } catch {} }, 60); }
+function hideNewKey() { $('#newKeyOut').value = ''; $('#newKeyBox').hidden = true; }
+function showKeyModal(msg) { const m = $('#keyModal'); if (!m) return; hideNewKey(); m.classList.add('on'); $('#apiKeyInput').value = ''; if (msg) toast(msg); setTimeout(() => { try { $('#apiKeyInput').focus(); } catch {} }, 60); }
 function authHeaders(extra) { const h = new Headers(extra || {}); const k = getApiKey(); if (k) h.set('X-API-Key', k); return h; }
 async function apiFetch(path, opts = {}) {
   const isGet = !opts.method || opts.method === 'GET';
@@ -312,8 +313,23 @@ const nice = (r, n) => { if (!r || !isFinite(r) || r <= 0) return 1; const raw =
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200); }
 const prettyText = (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 $('#bApiKey').onclick = () => showKeyModal();
-$('#bCloseKey').onclick = () => $('#keyModal').classList.remove('on');
-$('#keyModal').onclick = e => { if (e.target === $('#keyModal')) $('#keyModal').classList.remove('on'); };
+$('#bCloseKey').onclick = () => { hideNewKey(); $('#keyModal').classList.remove('on'); };
+$('#keyModal').onclick = e => { if (e.target === $('#keyModal')) $('#bCloseKey').onclick(); };
+$('#bRotateKey').onclick = async () => {
+  if (!getApiKey()) { toast('Enter the current key and press Use Key first'); return; }
+  if (!window.confirm('Generate a new key? The current key stops working everywhere.')) return;
+  const btn = $('#bRotateKey'); btn.disabled = true;
+  try {
+    const j = await apiPost('/key/rotate');
+    setApiKey(j.access_key); $('#apiKeyInput').value = '';
+    $('#newKeyOut').value = j.access_key; $('#newKeyBox').hidden = false;
+  } catch (e) { toast(e.message || 'Could not generate a key'); }
+  finally { btn.disabled = false; }
+};
+$('#bCopyKey').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#newKeyOut').value); toast('Key copied'); }
+  catch { $('#newKeyOut').select(); toast('Select and copy the key'); }
+};
 $('#bSaveKey').onclick = () => { const k = $('#apiKeyInput').value.trim(); if (!k) { toast('Enter access key'); return; } setApiKey(k); $('#keyModal').classList.remove('on'); toast('Access key set for this tab'); refreshAll(); };
 $('#bClearKey').onclick = () => { setApiKey(''); $('#apiKeyInput').value = ''; toast('Access key cleared for this tab'); };
 

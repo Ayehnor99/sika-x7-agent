@@ -55,6 +55,7 @@ from ..security.pqc_service import PqcService
 from ..security.routes import register_security_routes
 from ..ta_booking_plugin import TABookingStore, register_ta_routes
 from ..voice import VoiceError
+from .key_rotation import AccessKey
 
 log = logging.getLogger(__name__)
 
@@ -567,8 +568,16 @@ def create_app(
         md = MarketData(service.perception.client)
     app.state.market_data = md
 
+    access_key = AccessKey(
+        api_key,
+        configured=settings.api_key.get_secret_value() if settings.api_key else "",
+        path=None
+        if ":memory:" in str(settings.db_path)
+        else Path(settings.db_path).expanduser().resolve().parent / "api_key.rotated.json",
+    )
+
     def auth(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
-        if not x_api_key or not secrets.compare_digest(x_api_key, api_key):
+        if not access_key.matches(x_api_key):
             raise HTTPException(status_code=401, detail="bad key")
 
     def admin_auth(x_admin_key: str = Header(default="", alias="X-Admin-Key")) -> None:
@@ -587,6 +596,11 @@ def create_app(
             raise HTTPException(status_code=403, detail="trade_key_not_configured")
         if not x_trade_key or not secrets.compare_digest(x_trade_key, trade_control_key):
             raise HTTPException(status_code=401, detail="bad trade key")
+
+    @app.post("/api/key/rotate", dependencies=[Depends(auth)])
+    def rotate_access_key() -> dict[str, str]:
+        # The only response that ever carries a key; /api/ responses are no-store.
+        return {"access_key": access_key.rotate()}
 
     register_ta_routes(app, ta_store, auth)
     register_security_routes(app, auth, pqc_service)

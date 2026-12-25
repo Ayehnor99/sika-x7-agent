@@ -30,7 +30,7 @@ no Node build step in the container.
 
 | Variable | Why |
 |---|---|
-| `SIKA_API_KEY` | Shared API key for the dashboard/API. If unset, a key is generated on first boot and written to `SIKA_KEY_FILE` (`/data/api_key` with the volume mounted). |
+| `SIKA_API_KEY` | Shared API key for the dashboard/API. A key made with **Generate new key** replaces it; change this value to discard the generated key and recover access. If unset, a key is generated on first boot and written to `SIKA_KEY_FILE` (`/data/api_key` with the volume mounted). |
 | `SIKA_ALLOWED_HOSTS` | Comma-separated `Host` allowlist (default is loopback only). Include the public host **and the platform health-probe host**. On Railway add `healthcheck.railway.app` — the probe sends `Host: healthcheck.railway.app`; without it `TrustedHostMiddleware` returns 400 on `/healthz` and Railway rolls the deploy back. Render uses the service hostname. |
 | `RAILWAY_RUN_UID=0` | **Railway only, when a volume is mounted at `/data`.** Railway mounts volumes `root:root`, so the image's non-root `app` user (uid 10001) would get `PermissionError` writing SQLite DBs and the PQC keyring. Setting `RAILWAY_RUN_UID=0` runs the container as root so `/data` is writable (drop the volume instead if you prefer to stay non-root and accept ephemeral state). |
 | `SIKA_TLS_TERMINATED=1` | Already set in the image; the platform edge terminates TLS. `serve` refuses plaintext non-loopback otherwise. |
