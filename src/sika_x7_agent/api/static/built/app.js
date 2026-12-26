@@ -4439,9 +4439,14 @@ function riTrickClass(t) {
     } catch {
     }
   }
+  function hideNewKey() {
+    $("#newKeyOut").value = "";
+    $("#newKeyBox").hidden = true;
+  }
   function showKeyModal(msg) {
     const m = $("#keyModal");
     if (!m) return;
+    hideNewKey();
     m.classList.add("on");
     $("#apiKeyInput").value = "";
     if (msg) toast(msg);
@@ -4882,9 +4887,41 @@ function riTrickClass(t) {
   }
   const prettyText = (v) => String(v || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   $("#bApiKey").onclick = () => showKeyModal();
-  $("#bCloseKey").onclick = () => $("#keyModal").classList.remove("on");
+  $("#bCloseKey").onclick = () => {
+    hideNewKey();
+    $("#keyModal").classList.remove("on");
+  };
   $("#keyModal").onclick = (e) => {
-    if (e.target === $("#keyModal")) $("#keyModal").classList.remove("on");
+    if (e.target === $("#keyModal")) $("#bCloseKey").onclick();
+  };
+  $("#bRotateKey").onclick = async () => {
+    if (!getApiKey()) {
+      toast("Enter the current key and press Use Key first");
+      return;
+    }
+    if (!window.confirm("Generate a new key? The current key stops working everywhere.")) return;
+    const btn = $("#bRotateKey");
+    btn.disabled = true;
+    try {
+      const j = await apiPost("/key/rotate");
+      setApiKey(j.access_key);
+      $("#apiKeyInput").value = "";
+      $("#newKeyOut").value = j.access_key;
+      $("#newKeyBox").hidden = false;
+    } catch (e) {
+      toast(e.message || "Could not generate a key");
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $("#bCopyKey").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("#newKeyOut").value);
+      toast("Key copied");
+    } catch {
+      $("#newKeyOut").select();
+      toast("Select and copy the key");
+    }
   };
   $("#bSaveKey").onclick = () => {
     const k = $("#apiKeyInput").value.trim();

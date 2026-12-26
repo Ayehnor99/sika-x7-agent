@@ -548,7 +548,11 @@
     <div class="sheet-hd"><strong id="keyTitle">Access key (session only)</strong><button class="btn" id="bCloseKey" style="padding:4px 10px">Close</button></div>
     <div><span class="mini-lbl">Access key</span><input class="txt-in mono" id="apiKeyInput" type="password" autocomplete="off" placeholder="Paste session API key" /></div>
     <div style="font-size:11px;color:var(--mut)">Kept in this tab only; never written to localStorage or disk. Sent only with this tab’s requests.</div>
-    <div style="display:flex;gap:8px"><button class="pri-btn" id="bSaveKey">Use Key</button><button class="btn" id="bClearKey">Clear</button></div>
+    <div style="display:flex;gap:8px"><button class="pri-btn" id="bSaveKey">Use Key</button><button class="btn" id="bClearKey">Clear</button><button class="btn" id="bRotateKey" type="button">Generate new key</button></div>
+    <div id="newKeyBox" hidden>
+      <span class="mini-lbl">New key, shown once. Save it now.</span>
+      <div style="display:flex;gap:8px"><input class="txt-in mono" id="newKeyOut" type="text" readonly aria-label="New access key" style="flex:1;min-width:0" /><button class="btn" id="bCopyKey" type="button">Copy</button></div>
+    </div>
   </div>
 </div>
 

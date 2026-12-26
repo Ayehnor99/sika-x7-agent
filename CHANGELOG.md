@@ -8,6 +8,9 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Generate new key** in the Access key sheet (`POST /api/key/rotate`): the old key stops working
+  at once; only the new key's SHA-256 is stored beside `SIKA_DB`. Setting a different
+  `SIKA_API_KEY` discards it (lost-key recovery).
 - v1.5.1 mobile polish — draggable `btc_lord` FAB: 46×46 circular avatar with live dot, Pointer
   Events drag (6px tap-vs-reposition guard), viewport clamping clear of header/toolbar/price axis,
   edge snap with `{edge, yPct}` persisted in `sikax7_v1`, 4s idle dimming, auto-hide while Copilot

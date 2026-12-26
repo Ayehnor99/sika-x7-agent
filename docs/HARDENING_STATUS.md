@@ -510,3 +510,15 @@ adds `Dockerfile`, `.dockerignore`, `railway.toml`, `docs/DEPLOY.md` and the CHA
 
 ## Next gate
 **PR #11 (v1.5.1) and the deploy-packaging PR are merged to `main`; next gate: deploy on Railway/Render and verify `/healthz` on the public URL.**
+
+## Rotatable access key (2026-12-25)
+
+Branch `feat/rotate-api-key`. `POST /api/key/rotate` (current key required) plus a **Generate new key**
+button in the Access key sheet. Only the SHA-256 is stored (`api_key.rotated.json` beside `SIKA_DB`,
+mode 600); changing `SIKA_API_KEY` discards it.
+
+- `uv run pytest -o addopts='' -q` → 363 passed, 23 skipped
+- `node --test tests-js/*.test.mjs` → 22 passed; `check_frontend_globals.mjs` OK
+- `ruff check` on the changed Python files → passed
+- Local browser run: after rotating, old key → 401, new key → 200, 0 console errors
+- `app.css` not rebuilt (no style change). `bandit -r src -ll` → exit 0. Not run: browser-gate tests, gitleaks.
